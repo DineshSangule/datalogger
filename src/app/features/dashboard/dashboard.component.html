@@ -1,0 +1,177 @@
+<div class="page-container fade-in-up flex flex-col gap-6 text-[var(--text-primary)]">
+
+  <!-- Stat Cards Grid -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    <!-- Total Gateways -->
+    <div
+      class="dl-stat-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex items-center gap-4 relative overflow-hidden shadow-lg">
+      <div class="w-12 h-12 rounded-xl flex items-center justify-center bg-brand-500/10 text-brand-400">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
+          </path>
+        </svg>
+      </div>
+      <div>
+        <div class="text-3xl font-extrabold font-mono text-zinc-900 dark:text-white leading-none">{{ stats().total }}
+        </div>
+        <div class="text-[10px] uppercase font-bold tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">Total Gateways
+        </div>
+      </div>
+    </div>
+
+    <!-- Online Gateways -->
+    <div
+      class="dl-stat-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex items-center gap-4 relative overflow-hidden shadow-lg">
+      <div class="w-12 h-12 rounded-xl flex items-center justify-center bg-brand-500/10 text-brand-400">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="text-3xl font-extrabold font-mono text-brand-400 leading-none">{{ stats().online }}</div>
+        <div class="text-[10px] uppercase font-bold tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">Online</div>
+      </div>
+    </div>
+
+    <!-- Offline Gateways -->
+    <div
+      class="dl-stat-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex items-center gap-4 relative overflow-hidden shadow-lg">
+      <div class="w-12 h-12 rounded-xl flex items-center justify-center bg-rose-500/10 text-rose-400">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="text-3xl font-extrabold font-mono text-rose-400 leading-none">{{ stats().offline }}</div>
+        <div class="text-[10px] uppercase font-bold tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">Offline</div>
+      </div>
+    </div>
+
+
+    <!-- Total Sensors -->
+    <div
+      class="dl-stat-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex items-center gap-4 relative overflow-hidden shadow-lg">
+      <div class="w-12 h-12 rounded-xl flex items-center justify-center bg-brand-500/10 text-brand-400">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2z">
+          </path>
+        </svg>
+      </div>
+      <div>
+        <div class="text-3xl font-extrabold font-mono text-brand-400 leading-none">{{ stats().totalSensors }}</div>
+        <div class="text-[10px] uppercase font-bold tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">Total Sensors
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Sensors -->
+    <div
+      class="dl-stat-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex items-center gap-4 relative overflow-hidden shadow-lg">
+      <div class="w-12 h-12 rounded-xl flex items-center justify-center bg-teal-500/10 text-teal-400">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2z">
+          </path>
+        </svg>
+      </div>
+      <div>
+        <div class="text-3xl font-extrabold font-mono text-teal-500 leading-none">{{ stats().activeSensors }}</div>
+        <div class="text-[10px] uppercase font-bold tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">Active Sensors
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
+    <!-- Pie/Donut Chart Card -->
+    <div
+      class="z-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col gap-4 shadow-lg">
+      <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+        <span class="font-bold text-sm text-zinc-900 dark:text-white">Gateway Status</span>
+        <span class="text-[10px] font-bold text-brand-400 bg-brand-500/10 px-2 py-0.5 rounded-full">Live</span>
+      </div>
+      <div echarts [options]="donutChart" class="h-60 w-full overflow-hidden"></div>
+    </div>
+
+    <!-- Line Trend Chart Card -->
+    <div
+      class="z-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col gap-4 shadow-lg">
+      <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+        <span class="font-bold text-sm text-zinc-900 dark:text-white">24-Hour Activity Trend</span>
+        <span class="text-[10px] font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-full">Today</span>
+      </div>
+      <div echarts [options]="trendChart" class="h-60 w-full overflow-hidden"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Row: Table -->
+  <div
+    class="z-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 shadow-lg flex flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <span class="font-bold text-sm text-zinc-900 dark:text-white">Gateway Overview</span>
+      <button (click)="router.navigate(['/gateways'])" class="z-btn z-btn-secondary h-8 px-3 text-xs">
+        View All
+      </button>
+    </div>
+
+    <div class="z-table-container">
+      <table class="z-table">
+        <thead>
+          <tr>
+            <th>Gateway</th>
+            <th>Area</th>
+            <th>Status</th>
+            <th>WiFi</th>
+            <th>Sensors</th>
+            <th>Last Data</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let gw of gateways()" (click)="router.navigate(['/gateways', gw.id])" class="z-table-row-hover">
+            <td class="font-bold text-zinc-900 dark:text-white">{{ gw.name }}</td>
+            <td class="text-zinc-500 dark:text-zinc-400">{{ gw.area }}</td>
+            <td>
+              <span class="status-badge" [class]="'status-' + gw.status">
+                <span class="w-1.5 h-1.5 rounded-full" [class.pulse]="gw.status === 'online'" [ngClass]="{
+                    'bg-leaf-500': gw.status === 'online',
+                    'bg-rose-500': gw.status === 'offline'
+                  }"></span>
+                {{ gw.status | titlecase }}
+              </span>
+            </td>
+            <td>
+              <div class="flex items-center gap-3">
+                <!-- Custom signal strength indicators -->
+                <div class="flex items-end gap-0.5 h-3.5 w-6">
+                  <span class="w-1 rounded-sm transition-all"
+                    [ngClass]="gw.wifiStrength >= 20 ? 'bg-leaf-500 h-1.5' : 'bg-zinc-200 dark:bg-zinc-700 h-1.5'"></span>
+                  <span class="w-1 rounded-sm transition-all"
+                    [ngClass]="gw.wifiStrength >= 40 ? 'bg-leaf-500 h-2.5' : 'bg-zinc-200 dark:bg-zinc-700 h-2.5'"></span>
+                  <span class="w-1 rounded-sm transition-all"
+                    [ngClass]="gw.wifiStrength >= 65 ? 'bg-leaf-500 h-3.5' : 'bg-zinc-200 dark:bg-zinc-700 h-3.5'"></span>
+                  <span class="w-1 rounded-sm transition-all"
+                    [ngClass]="gw.wifiStrength >= 80 ? 'bg-leaf-500 h-4.5' : 'bg-zinc-200 dark:bg-zinc-700 h-4.5'"></span>
+                </div>
+                <span class="text-xs font-mono text-zinc-550 dark:text-zinc-400">{{ gw.wifiStrength | number:'1.0-0'
+                  }}%</span>
+              </div>
+            </td>
+            <td>
+              <span class="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                <span class="text-leaf-600 dark:text-leaf-500 font-bold">{{ gw.onlineSensors }}</span>/
+                <span class="text-rose-600 dark:text-rose-500 font-bold">{{ gw.offlineSensors }}</span>/{{
+                gw.totalSensors }}
+              </span>
+            </td>
+            <td class="text-zinc-500 dark:text-zinc-400 font-mono text-xs">{{ timeSince(gw.lastDataTime) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

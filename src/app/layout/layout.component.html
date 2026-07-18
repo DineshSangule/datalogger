@@ -1,0 +1,226 @@
+<div class="flex h-screen overflow-hidden select-none bg-[var(--bg-base)] text-[var(--text-primary)]">
+  <!-- Backdrop for mobile drawer -->
+  <div *ngIf="!isCollapsed() && isMobile()" class="fixed inset-0 bg-black/60 z-40 md:hidden transition-opacity"
+    (click)="isCollapsed.set(true)"></div>
+
+  <!-- ─── Sidebar ─── -->
+  <aside class="flex flex-col border-r border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-all duration-300 z-50 flex-shrink-0
+    fixed inset-y-0 left-0 md:relative md:translate-x-0" [ngClass]="isCollapsed() 
+      ? (isMobile() ? '-translate-x-full w-60' : 'w-16') 
+      : 'translate-x-0 w-60'">
+
+    <!-- Logo Area -->
+    <div class="h-16 flex items-center gap-3 px-4 border-b border-[var(--border-color)] overflow-hidden">
+      <img src="assets/logo.png" alt="Logo" class="w-8 h-8 rounded-lg object-contain flex-shrink-0" />
+      <div class="flex flex-col leading-none" *ngIf="!isCollapsed() || isMobile()">
+        <span class="font-extrabold text-sm tracking-tight text-[var(--text-primary)]">DataLogger</span>
+        <span class="text-[10px] text-brand-500 font-semibold mt-0.5">Agromation India</span>
+      </div>
+    </div>
+
+    <!-- Navigation Menu -->
+    <nav class="flex-1 py-4 flex flex-col gap-1 px-3">
+      <a *ngFor="let item of menuItems" [routerLink]="item.path" [class.bg-brand-600]="isActive(item.path)"
+        [class.text-white]="isActive(item.path)" [class.text-[var(--text-secondary)]]="!isActive(item.path)"
+        [class.hover:bg-[var(--bg-hover)]]="!isActive(item.path)"
+        [class.hover:text-[var(--text-primary)]]="!isActive(item.path)"
+        class="flex items-center gap-3 h-10 px-3 rounded-lg font-medium text-sm transition-all duration-150 cursor-pointer"
+        [title]="(isCollapsed() && !isMobile()) ? item.label : ''">
+
+        <!-- Icon -->
+        <span class="w-5 h-5 flex items-center justify-center flex-shrink-0">
+          <ng-container [ngSwitch]="item.label">
+            <!-- Dashboard Icon -->
+            <svg *ngSwitchCase="'Dashboard'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z">
+              </path>
+            </svg>
+            <!-- Gateways Icon -->
+            <svg *ngSwitchCase="'Gateways'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
+              </path>
+            </svg>
+          </ng-container>
+        </span>
+
+        <span class="truncate font-semibold" *ngIf="!isCollapsed() || isMobile()">{{ item.label }}</span>
+      </a>
+    </nav>
+
+    <!-- Sidebar Footer -->
+    <div class="p-4 border-t border-[var(--border-color)] overflow-hidden flex-shrink-0"
+      *ngIf="!isCollapsed() || isMobile()">
+      <div class="text-[10px] text-[var(--text-muted)] font-mono tracking-wider">v2.4.1 — Production</div>
+    </div>
+  </aside>
+
+  <!-- ─── Main Content Wrapper ─── -->
+  <div class="flex-1 flex flex-col min-w-0 bg-[var(--bg-base)]">
+
+    <!-- ─── Header ─── -->
+    <header
+      class="h-16 flex-shrink-0 border-b border-[var(--border-color)] bg-[var(--bg-surface)]/80 backdrop-blur-md flex items-center justify-between px-6 z-30 text-[var(--text-primary)]">
+
+      <!-- Header Left (Toggle + Breadcrumbs) -->
+      <div class="flex items-center gap-4">
+        <button (click)="isCollapsed.set(!isCollapsed())"
+          class="w-9 h-9 flex items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
+          id="sidebar-toggle">
+          <svg *ngIf="!isCollapsed() && !isMobile()" class="w-5 h-5" fill="none" stroke="currentColor"
+            viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h12M4 18h16"></path>
+          </svg>
+          <svg *ngIf="isCollapsed() || isMobile()" class="w-5 h-5" fill="none" stroke="currentColor"
+            viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+          </svg>
+        </button>
+
+        <nav class="flex items-center gap-2 text-sm font-medium text-[var(--text-secondary)] hidden sm:flex">
+          <ng-container *ngFor="let crumb of breadcrumbs(); let last = last">
+            <a *ngIf="!last && crumb.path" [routerLink]="crumb.path"
+              class="hover:text-[var(--text-primary)] text-brand-500 font-semibold transition">{{ crumb.label }}</a>
+            <span *ngIf="last || !crumb.path" class="text-[var(--text-primary)] font-semibold">{{ crumb.label }}</span>
+            <span *ngIf="!last" class="text-zinc-600">/</span>
+          </ng-container>
+        </nav>
+      </div>
+
+      <!-- Header Right (Live Info + Actions) -->
+      <div class="flex items-center gap-4">
+        <!-- Live Status indicator -->
+        <div class="flex items-center gap-2 px-3 py-1 bg-brand-500/10 border border-brand-500/20 rounded-full">
+          <span class="w-2 h-2 rounded-full bg-brand-500 pulse"></span>
+          <span class="text-[10px] font-bold text-brand-400 tracking-wider">LIVE</span>
+        </div>
+
+        <!-- Theme Toggle -->
+        <button (click)="theme.toggle()"
+          class="w-9 h-9 flex items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
+          title="Toggle Theme">
+          <svg *ngIf="theme.theme() === 'dark'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z">
+            </path>
+          </svg>
+          <svg *ngIf="theme.theme() === 'light'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+          </svg>
+        </button>
+
+        <!-- Notifications -->
+        <div class="relative">
+          <button (click)="notifOpen.set(!notifOpen()); userOpen.set(false)"
+            class="relative w-9 h-9 flex items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9">
+              </path>
+            </svg>
+            <!-- Badge -->
+            <span *ngIf="notifications.length"
+              class="absolute -top-1 -right-1 bg-rose-500 text-[10px] font-bold text-white w-4 h-4 rounded-full flex items-center justify-center">
+              {{ notifications.length }}
+            </span>
+          </button>
+
+          <!-- Notifications Dropdown (Shadcn-style) -->
+          <div *ngIf="notifOpen()"
+            class="absolute right-0 mt-2 w-80 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-2 shadow-2xl z-50 animate-scale-in text-[var(--text-primary)]">
+            <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--border-color)] mb-1">
+              <span class="font-bold text-xs text-white">Notifications</span>
+              <span class="text-[10px] font-bold text-brand-400 px-2 py-0.5 bg-brand-500/10 rounded-full">
+                {{ notifications.length }} new
+              </span>
+            </div>
+            <div class="flex flex-col max-h-64 overflow-y-auto">
+              <div *ngFor="let n of notifications"
+                class="flex flex-col gap-0.5 p-2.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer transition">
+                <span class="inline-flex items-center gap-1.5 font-medium">
+                  <ng-container [ngSwitch]="n.type">
+                    <!-- Warning SVG Icon -->
+                    <svg *ngSwitchCase="'warning'" class="w-3.5 h-3.5 text-amber-500 flex-shrink-0" fill="none"
+                      stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                      </path>
+                    </svg>
+                    <!-- Error SVG Icon -->
+                    <svg *ngSwitchCase="'error'" class="w-3.5 h-3.5 text-rose-500 flex-shrink-0" fill="none"
+                      stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <!-- Success SVG Icon -->
+                    <svg *ngSwitchCase="'success'" class="w-3.5 h-3.5 text-leaf-500 flex-shrink-0" fill="none"
+                      stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                  </ng-container>
+                  {{ n.msg }}
+                </span>
+                <span class="text-[10px] text-[var(--text-muted)]">{{ n.time }}</span>
+              </div>
+            </div>
+            <div class="border-t border-[var(--border-color)] text-center py-2 mt-1">
+              <a class="text-xs text-brand-400 hover:text-brand-300 font-semibold cursor-pointer">View all alerts</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- User Dropdown Menu -->
+        <div class="relative">
+          <button (click)="userOpen.set(!userOpen()); notifOpen.set(false)"
+            class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] transition cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+            <span
+              class="w-7 h-7 rounded-full bg-brand-600 text-xs font-bold text-white flex items-center justify-center">
+              {{ auth.currentUser()?.name?.charAt(0) }}
+            </span>
+            <div class="text-left hidden sm:flex flex-col leading-none pr-1">
+              <span class="text-xs font-semibold text-[var(--text-primary)]">{{ auth.currentUser()?.name }}</span>
+              <span class="text-[9px] text-[var(--text-muted)] font-medium mt-0.5">{{ auth.currentUser()?.role |
+                titlecase }}</span>
+            </div>
+            <svg class="w-4 h-4 text-zinc-500 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+            </svg>
+          </button>
+
+          <!-- User settings Dropdown (Shadcn-style) -->
+          <div *ngIf="userOpen()"
+            class="absolute right-0 mt-2 w-48 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-1 shadow-2xl z-50 animate-scale-in">
+            <button
+              class="w-full text-left px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg cursor-pointer transition">
+              My Profile
+            </button>
+            <button
+              class="w-full text-left px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg cursor-pointer transition">
+              Settings
+            </button>
+            <hr class="border-[var(--border-color)] my-1" />
+            <button (click)="logout()"
+              class="w-full text-left px-3 py-2 text-xs text-rose-500 hover:bg-rose-500/10 rounded-lg cursor-pointer transition">
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ─── Main Content Outlet ─── -->
+    <main class="flex-1 overflow-y-auto bg-[var(--bg-base)] relative">
+      <router-outlet />
+    </main>
+
+    <!-- ─── Footer ─── -->
+    <footer
+      class="h-10 flex-shrink-0 border-t border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center justify-between px-6 text-[10px] text-[var(--text-muted)] font-medium">
+      <span>© 2025 Agromation India Pvt. Ltd.</span>
+      <span>DataLogger Platform v2.4.1</span>
+    </footer>
+  </div>
+</div>

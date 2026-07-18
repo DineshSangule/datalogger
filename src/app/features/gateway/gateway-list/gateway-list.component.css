@@ -1,0 +1,7 @@
+/* Custom styles for gateway cards */
+.gateway-card {
+  border-top-width: 3px !important;
+}
+.gateway-card:hover {
+  transform: translateY(-2px);
+}

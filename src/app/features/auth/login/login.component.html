@@ -1,0 +1,98 @@
+<div
+  class="min-h-screen w-full flex items-center justify-center relative p-6 bg-[var(--bg-base)] transition-all duration-300">
+  <button
+    class="absolute top-6 right-6 z-10 w-10 h-10 flex items-center justify-center rounded-lg border border-[var(--border-color)] bg-transparent hover:bg-[var(--bg-hover)] text-[var(--text-primary)] hover:border-brand-500 hover:text-brand-500 transition-all duration-200 cursor-pointer"
+    (click)="theme.toggle()" title="Toggle theme">
+    <svg *ngIf="theme.theme() === 'dark'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z">
+      </path>
+    </svg>
+    <svg *ngIf="theme.theme() === 'light'" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+    </svg>
+  </button>
+
+  <div class="z-card w-full max-w-[440px] p-10 z-2 transition-all duration-300 fade-in-up !rounded-2xl">
+    <!-- Brand Logo & Header -->
+    <div class="flex flex-col items-center text-center gap-2.5 mb-8">
+      <img src="assets/logo.png" alt="Logo"
+        class="w-14 h-14 rounded-2xl object-contain shadow-sm border border-[var(--border-color)] p-1 bg-white dark:bg-zinc-900" />
+      <div class="flex flex-col items-center leading-none mt-1">
+        <h1 class="font-black text-xl tracking-tight text-[var(--text-primary)]">DataLogger</h1>
+        <span class="text-xs text-brand-500 font-semibold tracking-wider uppercase mt-1">Agromation India</span>
+      </div>
+    </div>
+
+
+    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="flex flex-col gap-4">
+      <!-- Email Input -->
+      <div class="flex flex-col gap-1 text-left">
+        <label class="z-label" for="email">Email</label>
+        <input formControlName="email" id="email" placeholder="m@example.com" type="email" class="z-input w-full" />
+        <span class="text-xs text-red-500 font-semibold mt-1"
+          *ngIf="loginForm.get('email')?.touched && loginForm.get('email')?.errors?.['email']">
+          Please enter a valid email
+        </span>
+        <span class="text-xs text-red-500 font-semibold mt-1"
+          *ngIf="loginForm.get('email')?.touched && loginForm.get('email')?.errors?.['required']">
+          Email is required
+        </span>
+      </div>
+
+      <!-- Password Input -->
+      <div class="flex flex-col gap-1 text-left">
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="z-label !mb-0" for="password">Password</label>
+          <a class="text-xs font-medium text-zinc-500 hover:text-brand-600 dark:hover:text-brand-400 transition hover:underline"
+            href="#" (click)="$event.preventDefault()">
+            Forgot your password?
+          </a>
+        </div>
+        <div class="relative">
+          <input formControlName="password" id="password" placeholder="Password"
+            [type]="passwordVisible() ? 'text' : 'password'" class="z-input w-full pr-10" />
+          <button type="button" (click)="passwordVisible.set(!passwordVisible())"
+            class="absolute inset-y-0 right-0 pr-3 flex items-center cursor-pointer text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200">
+            <svg *ngIf="!passwordVisible()" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z">
+              </path>
+            </svg>
+            <svg *ngIf="passwordVisible()" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.542-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18">
+              </path>
+            </svg>
+          </button>
+        </div>
+        <span class="text-xs text-red-500 font-semibold mt-1"
+          *ngIf="loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['minlength']">
+          Password must be at least 4 characters
+        </span>
+        <span class="text-xs text-red-500 font-semibold mt-1"
+          *ngIf="loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['required']">
+          Password is required
+        </span>
+      </div>
+
+      <!-- Submit Button -->
+      <button type="submit" [disabled]="loading()" class="z-btn z-btn-primary w-full mt-2 h-10 text-sm shadow-sm"
+        id="login-btn">
+        <span *ngIf="loading()" class="flex items-center justify-center gap-2">
+          <svg class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
+            </path>
+          </svg>
+          Logging In...
+        </span>
+        <span *ngIf="!loading()">Login</span>
+      </button>
+    </form>
+  </div>
+</div>

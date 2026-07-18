@@ -1,0 +1,14 @@
+/* Custom animations for dropdowns */
+@keyframes scaleIn {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.animate-scale-in {
+  animation: scaleIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top right;
+}
+
+/* User avatar gradient styling */
+.user-avatar {
+  background: linear-gradient(135deg, var(--brand-800), var(--brand-500)) !important;
+}

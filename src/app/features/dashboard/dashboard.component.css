@@ -1,0 +1,19 @@
+/* Dashboard specific custom styles */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+}
+@media (max-width: 1200px) { .stats-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 768px)  { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* Stat card top glow line */
+.dl-stat-card::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--brand-700), var(--brand-400));
+}
+
+.dl-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 30px rgba(76,175,80,0.12);
+}

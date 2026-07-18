@@ -1,3 +1,392 @@
-/* You can add global styles to this file, and also import other style files */
+/* ─── Google Fonts ─────────────────────────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 
-@import 'tailwindcss';
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ─── Tailwind v4 Theme Configuration ───────────────────── */
+@theme {
+  --color-brand-50:  #e0f2f1;
+  --color-brand-100: #b2dfdb;
+  --color-brand-200: #80cbc4;
+  --color-brand-300: #4db6ac;
+  --color-brand-400: #26a69a;
+  --color-brand-500: #00897b; /* Logo Pine-Teal (primary fresh brand accent) */
+  --color-brand-600: #00796b;
+  --color-brand-700: #00695c;
+  --color-brand-800: #004d40;
+  --color-brand-900: #002d20;
+
+  --color-leaf-50:   #f0fdf4;
+  --color-leaf-100:  #dcfce7;
+  --color-leaf-500:  #22c55e; /* Logo leaf-green */
+  --color-leaf-600:  #16a34a;
+  --color-leaf-700:  #15803d;
+
+  --color-zinc-150:  #ededf0;
+  --color-zinc-250:  #dadade;
+  --color-zinc-455:  #878790;
+  --color-zinc-550:  #61616a;
+  --color-zinc-650:  #48484f;
+  --color-zinc-850:  #202023;
+  --color-zinc-855:  #1c1c1f;
+}
+
+/* ─── CSS Design Tokens ─────────────────────────────────── */
+:root {
+  /* Brand colors mapping to CSS variables for component styles */
+  --brand-50:  #e0f2f1;
+  --brand-100: #b2dfdb;
+  --brand-200: #80cbc4;
+  --brand-300: #4db6ac;
+  --brand-400: #26a69a;
+  --brand-500: #00897b;
+  --brand-600: #00796b;
+  --brand-700: #00695c;
+  --brand-800: #004d40;
+  --brand-900: #002d20;
+
+  /* Fresh leaf green from logo for positive/online status */
+  --status-online:  #16a34a;
+  --status-offline: #f43f5e;
+  --status-warning: #f59e0b;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+/* ─── Dark Theme (Default) ───────────────────────────────── */
+[data-theme="dark"], .dark, :root {
+  --bg-base:       #09090b;
+  --bg-surface:    #18181b;
+  --bg-elevated:   #27272a;
+  --bg-hover:      #27272a;
+  --border-color:  #27272a;
+  --border-subtle: #18181b;
+  --text-primary:  #fafafa;
+  --text-secondary:#a1a1aa;
+  --text-muted:    #71717a;
+  --shadow:        0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
+}
+
+/* ─── Light Theme ─────────────────────────────────────────── */
+[data-theme="light"] {
+  --bg-base:       #f4f4f5;
+  --bg-surface:    #ffffff;
+  --bg-elevated:   #f4f4f5;
+  --bg-hover:      #e4e4e7;
+  --border-color:  #e4e4e7;
+  --border-subtle: #f4f4f5;
+  --text-primary:  #09090b;
+  --text-secondary:#71717a;
+  --text-muted:    #a1a1aa;
+  --shadow:        0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+}
+
+/* ─── Base Reset ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0; padding: 0;
+  height: 100%;
+  font-family: var(--font-sans);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  transition: background 0.2s ease, color 0.2s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── Scrollbar ──────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-base); }
+::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--brand-600); }
+
+/* ─── Custom UI Elements (Shadcn-like) ───────────────────── */
+
+/* Card Styling */
+.z-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+/* Form inputs & controls */
+.z-input {
+  display: block;
+  width: 100%;
+  height: 40px;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  transition: all 0.15s ease;
+}
+.z-input:focus {
+  outline: none;
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 2px rgba(0, 137, 123, 0.2);
+}
+.z-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.z-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+/* Select pickers */
+.z-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  padding-right: 36px;
+}
+
+/* Button Classes */
+.z-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+}
+.z-btn-primary {
+  background: linear-gradient(135deg, var(--brand-700), var(--brand-500));
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 137, 123, 0.25);
+}
+.z-btn-primary:hover {
+  background: linear-gradient(135deg, var(--brand-600), var(--brand-400));
+  transform: translateY(-1px);
+}
+.z-btn-secondary {
+  background: var(--bg-surface);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+.z-btn-secondary:hover {
+  background: var(--bg-elevated);
+}
+.z-btn-danger {
+  background: var(--status-offline);
+  color: #ffffff;
+}
+.z-btn-danger:hover {
+  opacity: 0.9;
+}
+
+/* Tables */
+.z-table-container {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+.z-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.z-table th {
+  background: var(--bg-surface);
+  padding: 12px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+.z-table td {
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-color);
+}
+.z-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.z-table-row-hover:hover {
+  background: var(--bg-hover);
+  cursor: pointer;
+}
+
+/* Custom Modal Overlay */
+.z-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: fadeIn 0.2s ease-out;
+}
+.z-modal {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  width: 100%;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  animation: scaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+}
+.z-modal-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.z-modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.z-modal-close {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s;
+}
+.z-modal-close:hover {
+  color: var(--text-primary);
+}
+.z-modal-body {
+  padding: 24px;
+  overflow-y: auto;
+  flex: 1;
+}
+.z-modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-base);
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* Tooltip & Popconfirm Balloon */
+.z-popover {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  padding: 12px;
+  z-index: 1100;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scaleIn {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.fade-in-up {
+  animation: fadeInUp 0.4s ease both;
+}
+
+/* ─── Status Badge ───────────────────────────────────── */
+.status-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
+}
+.status-online  { background: rgba(22, 163, 74, 0.08); color: var(--status-online); border: 1px solid rgba(22, 163, 74, 0.2); }
+.status-offline { background: rgba(244, 63, 94, 0.08);  color: var(--status-offline); border: 1px solid rgba(244, 63, 94, 0.2); }
+.status-warning { background: rgba(245, 158, 11, 0.08);  color: var(--status-warning); border: 1px solid rgba(245, 158, 11, 0.2); }
+
+/* ─── Pulse Dot Animation ────────────────────────────── */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.3); }
+}
+.pulse { animation: pulse-dot 2s infinite; }
+
+/* ─── Sensor Card ─────────────────────────────────────── */
+.sensor-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 14px; padding: 18px;
+  transition: all 0.2s ease; cursor: pointer;
+  position: relative; overflow: hidden;
+}
+.sensor-card:hover { border-color: var(--brand-500); transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0, 137, 123, 0.12); }
+.sensor-card .sensor-icon {
+  width: 40px; height: 40px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; margin-bottom: 12px;
+}
+.sensor-card .sensor-value {
+  font-family: var(--font-mono); font-size: 28px; font-weight: 700;
+  color: var(--text-primary); line-height: 1;
+}
+.sensor-card .sensor-unit {
+  font-size: 13px; color: var(--text-secondary); margin-left: 4px;
+}
+
+/* Gateway Card */
+.gateway-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px; padding: 20px;
+  transition: all 0.2s ease; cursor: pointer;
+  position: relative;
+}
+.gateway-card:hover { border-color: var(--brand-500); transform: translateY(-3px); box-shadow: 0 16px 40px rgba(0, 137, 123, 0.12); }
+.gateway-card.online  { border-top: 3px solid var(--status-online); }
+.gateway-card.offline { border-top: 3px solid var(--status-offline); }
+.gateway-card.warning { border-top: 3px solid var(--status-warning); }
+
+/* Page Layout */
+.page-container { padding: 24px; }
+.page-title { font-size: 22px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+.page-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 24px; }
+
+/* Stat Top glow custom styling */
+.dl-stat-card::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--brand-700), var(--brand-400)) !important;
+}
+.dl-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 30px rgba(0, 137, 123, 0.1) !important;
+}
