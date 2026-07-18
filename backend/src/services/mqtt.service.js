@@ -1,152 +1,164 @@
 const mqtt = require('mqtt');
 const env = require('../config/env');
-const { logger } = require('../utils/logger');
+const liveDataService = require('./liveData.service');
+const { getRedis } = require('../redis/client');
+const { phmcLastUpdatedKey } = require('../utils/keys');
+const { formatLocalDateTime } = require('../utils/timezone.util');
 
-let client = null;
-let io = null; // Socket.IO instance (injected after setup)
+const PUMP_ON_COMMAND = JSON.stringify({
+  type: 'control',
+  id: 1,
+  key: 1,
+  value: 1,
+});
 
-/**
- * Inject the Socket.IO instance so MQTT can broadcast to connected clients.
- */
-function setSocketIO(socketIoInstance) {
-  io = socketIoInstance;
-}
+const PUMP_OFF_COMMAND = JSON.stringify({
+  type: 'control',
+  id: 1,
+  key: 1,
+  value: 0,
+});
 
-/**
- * Parse incoming MQTT topic.
- * Expected format: {prefix}/{gatewayImei}/{channel}
- * channel: data | status | config
- */
+let client;
+
 function parseTopic(topic) {
   const prefix = env.mqtt.topicPrefix;
   const pattern = new RegExp(
-    `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/]+)/(data|status|config)$`
+    `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/]+)/(data|config|notify)$`,
   );
   const match = topic.match(pattern);
-  if (match) return { imei: match[1], channel: match[2] };
-  return null;
+  if (!match) {
+    return null;
+  }
+  return { hwid: match[1], channel: match[2] };
 }
 
-async function handleMessage(topic, rawBuffer) {
+async function handleMessage(topic, raw) {
   const parsed = parseTopic(topic);
-  if (!parsed) return;
-
-  let payload;
-  try {
-    payload = JSON.parse(rawBuffer.toString('utf8'));
-  } catch {
-    logger.warn(`[mqtt] Invalid JSON on topic: ${topic}`);
+  if (!parsed) {
     return;
   }
 
-  logger.debug(`[mqtt] ${topic}`, { imei: parsed.imei, channel: parsed.channel });
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+    payload.isNotify = topic.includes('/notify')
+
+  } catch {
+    console.warn('[mqtt] Invalid JSON on', topic);
+    return;
+  }
 
   try {
-    const { queryOne, query } = require('../db/pool');
-    const sensorsService = require('./sensors.service');
-    const telemetryService = require('./telemetry.service');
-
-    // Find gateway by IMEI
-    const gateway = await queryOne(`SELECT id FROM gateways WHERE imei = :imei`, { imei: parsed.imei });
-    if (!gateway) return;
-
     if (parsed.channel === 'data') {
-      // Update gateway status to online
-      await query(`UPDATE gateways SET status = 'online', wifi_strength = :wifi WHERE id = :id`, {
-        wifi: payload.wifi ?? payload.rssi ?? 0,
-        id: gateway.id,
-      });
-
-      // Process sensor readings — expects payload.sensors = [{ slaveId, value }]
-      if (Array.isArray(payload.sensors)) {
-        for (const reading of payload.sensors) {
-          const sensor = await queryOne(
-            `SELECT id FROM sensors WHERE gateway_id = :gid AND slave_id = :sid`,
-            { gid: gateway.id, sid: reading.slaveId }
-          );
-          if (sensor) {
-            await sensorsService.updateSensorValue(sensor.id, reading.value);
-            await telemetryService.pushReading(sensor.id, reading.value);
-
-            // Broadcast live update to all connected clients
-            if (io) {
-              io.emit('sensor:update', { sensorId: sensor.id, value: reading.value, timestamp: new Date() });
-            }
-          }
-        }
-      }
+      await liveDataService.cacheDeviceMqttData(parsed.hwid, payload);
+    }
+    else if (parsed.channel === 'notify') {
+      //  console.log(`notify data:`, payload);
+      const redis = await getRedis();
+      const record = {
+        last_updated: formatLocalDateTime(),
+        data: payload,
+      };
+      await redis.setEx(
+        `${phmcLastUpdatedKey(parsed.hwid)}:notify`,
+        100, // 5 minutes TTL
+        JSON.stringify(record)
+      );
     }
 
-    if (parsed.channel === 'status') {
-      const status = payload.online ? 'online' : 'offline';
-      await query(`UPDATE gateways SET status = :status WHERE id = :id`, { status, id: gateway.id });
-      if (io) {
-        io.emit('gateway:status', { gatewayId: gateway.id, status });
-      }
-    }
   } catch (err) {
-    logger.error('[mqtt] handleMessage error: ' + err.message);
+    if (err.statusCode === 404) {
+      // console.warn(`[mqtt] Unknown device hwid=${parsed.hwid} (${topic})`);
+      return;
+    }
+    console.error('[mqtt] Failed to cache message:', err.message);
   }
 }
 
 function startMqttService() {
   if (!env.mqtt.enabled) {
-    logger.info('[mqtt] MQTT disabled (set MQTT_ENABLED=true to enable)');
+    console.log('[mqtt] Skipped (set MQTT_USERNAME to enable)');
     return null;
   }
 
-  if (client) return client;
+  if (client) {
+    return client;
+  }
 
   const { host, port, protocol, username, password, topicPrefix } = env.mqtt;
   const brokerUrl = `${protocol}://${host}:${port}`;
 
-  logger.info(`[mqtt] Connecting to ${brokerUrl}`);
+  console.log('[mqtt] Connecting to:', brokerUrl, username, password, topicPrefix);
 
   client = mqtt.connect(brokerUrl, {
-    username: username || undefined,
-    password: password || undefined,
+    username,
+    password,
     reconnectPeriod: 5000,
     connectTimeout: 30_000,
   });
 
   client.on('connect', () => {
-    const topics = [
-      `${topicPrefix}/+/data`,
-      `${topicPrefix}/+/status`,
-      `${topicPrefix}/+/config`,
-    ];
-    client.subscribe(topics, err => {
-      if (err) { logger.error('[mqtt] Subscribe failed: ' + err.message); return; }
-      logger.info(`[mqtt] Connected. Subscribed: ${topics.join(', ')}`);
+    const dataTopic = `${topicPrefix}/+/data`;
+    const configTopic = `${topicPrefix}/+/config`;
+    const notifyTopic = `${topicPrefix}/+/notify`;
+    client.subscribe([dataTopic, configTopic, notifyTopic], err => {
+      if (err) {
+        console.error('[mqtt] Subscribe failed:', err.message);
+        return;
+      }
+      console.log(`[mqtt] Connected to ${brokerUrl}`);
+      console.log(`[mqtt] Subscribed: ${dataTopic}, ${configTopic}, ${notifyTopic}`);
     });
   });
 
   client.on('message', (topic, buffer) => {
-    handleMessage(topic, buffer).catch(err => logger.error('[mqtt] Handler error: ' + err.message));
+    // console.log('[mqtt] Message received:', topic, buffer.toString('utf8'));
+    handleMessage(topic, buffer.toString('utf8')).catch(err => {
+      console.error('[mqtt] Message handler error:', err.message);
+    });
   });
 
-  client.on('error', err => logger.error('[mqtt] ' + err.message));
-  client.on('reconnect', () => logger.info('[mqtt] Reconnecting…'));
+  client.on('error', err => {
+    console.error('[mqtt]', err.message);
+  });
+
+  client.on('reconnect', () => {
+    console.log('[mqtt] Reconnecting…');
+  });
 
   return client;
 }
 
 async function stopMqttService() {
-  if (!client) return;
-  await new Promise(resolve => client.end(false, {}, resolve));
+  if (!client) {
+    return;
+  }
+
+  await new Promise(resolve => {
+    client.end(false, {}, () => resolve());
+  });
   client = null;
-  logger.info('[mqtt] Disconnected');
 }
 
-function publishToGateway(imei, channel, payload) {
-  if (!client?.connected) return false;
-  const topic = `${env.mqtt.topicPrefix}/${imei}/${channel}`;
-  client.publish(topic, JSON.stringify(payload));
+function publishPumpControl(hwid, on) {
+  if (!client?.connected || !hwid) {
+    return false;
+  }
+  const topic = `${env.mqtt.topicPrefix}/${hwid}`;
+  client.publish(topic, on ? PUMP_ON_COMMAND : PUMP_OFF_COMMAND);
   return true;
 }
+
 
 function isMqttConnected() {
   return Boolean(client?.connected);
 }
 
-module.exports = { startMqttService, stopMqttService, setSocketIO, publishToGateway, isMqttConnected };
+module.exports = {
+  startMqttService,
+  stopMqttService,
+  parseTopic,
+  publishPumpControl,
+  isMqttConnected,
+};

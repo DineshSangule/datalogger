@@ -12,7 +12,6 @@ const pool = mysql.createPool({
   queueLimit: 0,
   namedPlaceholders: true,
   timezone: env.appTzOffset,
-  multipleStatements: false,
 });
 
 async function query(sql, params) {
@@ -25,4 +24,4 @@ async function queryOne(sql, params) {
   return rows[0] ?? null;
 }
 
-module.exports = { pool, query, queryOne };
+module.exports = { pool, query, queryOne }; 

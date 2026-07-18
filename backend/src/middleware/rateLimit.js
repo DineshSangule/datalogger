@@ -1,27 +1,32 @@
-const rateLimit = require('express-rate-limit');
+const env = require('../config/env');
+const { getRedis } = require('../redis/client');
+const { rateLimitKey } = require('../utils/keys');
 
-/**
- * Create a rate limiter with configurable options.
- * @param {object} options - windowMs, max, message
- */
-function createRateLimiter(options = {}) {
-  return rateLimit({
-    windowMs: options.windowMs || 60 * 1000,       // 1 minute default
-    max: options.max || 100,                         // 100 requests/min default
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      success: false,
-      error: options.message || 'Too many requests, please slow down',
-    },
-    skip: (req) => req.method === 'OPTIONS',
-  });
+function createRateLimiter(routeKey) {
+  return async (req, res, next) => {
+    try {
+      const redis = await getRedis();
+      const ip = req.ip || req.socket.remoteAddress || 'unknown';
+      const key = rateLimitKey(ip, routeKey);
+      const windowSec = Math.ceil(env.rateLimit.windowMs / 1000);
+
+      const count = await redis.incr(key);
+      if (count === 1) {
+        await redis.expire(key, windowSec);
+      }
+
+      res.setHeader('X-RateLimit-Limit', String(env.rateLimit.max));
+      res.setHeader('X-RateLimit-Remaining', String(Math.max(0, env.rateLimit.max - count)));
+
+      if (count > env.rateLimit.max) {
+        return res.status(429).json({ error: 'Too many requests' });
+      }
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
 }
 
-// Auth routes — stricter limit
-const authLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 10, message: 'Too many login attempts' });
-
-// Global API limit
-const globalLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 300 });
-
-module.exports = { createRateLimiter, authLimiter, globalLimiter };
+module.exports = { createRateLimiter };

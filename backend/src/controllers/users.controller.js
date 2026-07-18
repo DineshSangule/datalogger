@@ -2,32 +2,31 @@ const usersService = require('../services/users.service');
 const asyncHandler = require('../utils/asyncHandler');
 
 const list = asyncHandler(async (req, res) => {
-  const users = await usersService.listUsers();
-  res.json({ success: true, data: users });
+  const organizationId = req.query.organizationId
+    ? Number(req.query.organizationId)
+    : undefined;
+  const data = await usersService.listUsers(organizationId);
+  res.json({ data });
 });
 
-const getOne = asyncHandler(async (req, res) => {
-  const user = await usersService.getUserById(req.params.id);
-  res.json({ success: true, data: user });
+const getById = asyncHandler(async (req, res) => {
+  const data = await usersService.getUserById(Number(req.params.id));
+  res.json({ data });
 });
 
 const create = asyncHandler(async (req, res) => {
-  const { name, email, password, status } = req.body;
-  if (!name || !email || !password) {
-    return res.status(400).json({ success: false, error: 'name, email, and password are required' });
-  }
-  const user = await usersService.createUser({ name, email, password, status }, req.user.id, req.ip);
-  res.status(201).json({ success: true, data: user });
+  const data = await usersService.createUser(req.body);
+  res.status(201).json({ data });
 });
 
 const update = asyncHandler(async (req, res) => {
-  const user = await usersService.updateUser(req.params.id, req.body, req.user.id, req.ip);
-  res.json({ success: true, data: user });
+  const data = await usersService.updateUser(Number(req.params.id), req.body);
+  res.json({ data });
 });
 
 const remove = asyncHandler(async (req, res) => {
-  await usersService.deleteUser(req.params.id, req.user.id, req.ip);
-  res.json({ success: true, message: 'User deleted' });
+  await usersService.deleteUser(Number(req.params.id));
+  res.status(204).send();
 });
 
-module.exports = { list, getOne, create, update, remove };
+module.exports = { list, getById, create, update, remove };

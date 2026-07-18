@@ -1,31 +1,38 @@
 {
-  "name": "datalogger-backend",
+  "name": "phmc-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Datalogger IoT API — Express + MySQL + MQTT + Socket.IO",
+  "description": "PHMC API — Express + MySQL + Redis",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "db:setup": "node scripts/run-sql.js sql/schema.sql",
-    "db:seed": "node scripts/run-sql.js sql/seed.sql"
+    "db:schema": "node scripts/run-sql.js sql/schema.sql",
+    "db:seed": "node scripts/run-sql.js sql/seed.sql",
+    "db:migrate-hwid": "node scripts/run-sql.js sql/migrate-hwid.sql",
+    "db:migrate-drop-fault-status": "node scripts/run-sql.js sql/migrate-drop-fault-status.sql",
+    "db:migrate-drop-live-columns": "node scripts/run-sql.js sql/migrate-drop-live-columns.sql",
+    "db:migrate-device-logs": "node scripts/run-sql.js sql/migrate-device-logs.sql",
+    "db:migrate-device-schedule-runtime": "node scripts/run-sql.js sql/migrate-device-schedule-runtime.sql",
+    "db:migrate-device-schedule-runtime-status": "node scripts/run-sql.js sql/migrate-device-schedule-runtime-status.sql",
+    "db:migrate-device-power-factor": "node scripts/run-sql.js sql/migrate-device-power-factor.sql",
+    "db:migrate-daily-metrics": "node scripts/run-sql.js sql/migrate-daily-metrics.sql",
+    "db:migrate-device-groups": "node scripts/run-sql.js sql/migrate-device-groups.sql",
+    "mock": "node mock.js"
   },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^4.21.2",
-    "express-rate-limit": "^7.5.0",
+    "express-validator": "^7.2.1",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.11.0",
     "mqtt": "^5.13.0",
     "mysql2": "^3.14.1",
-    "socket.io": "^4.8.1",
-    "swagger-jsdoc": "^6.2.8",
-    "swagger-ui-express": "^5.0.1",
-    "uuid": "^11.1.0",
-    "winston": "^3.17.0",
-    "winston-daily-rotate-file": "^5.0.0"
+    "node-cron": "^3.0.3",
+    "nodemailer": "^8.0.10",
+    "redis": "^4.7.0",
+    "uuid": "^11.1.0"
   }
 }

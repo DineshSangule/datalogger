@@ -1,76 +1,35 @@
 const authService = require('../services/auth.service');
 const asyncHandler = require('../utils/asyncHandler');
 
-/**
- * @swagger
- * /api/auth/login:
- *   post:
- *     summary: Login and get JWT token
- *     tags: [Auth]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [email, password]
- *             properties:
- *               email:
- *                 type: string
- *               password:
- *                 type: string
- *     responses:
- *       200:
- *         description: Login successful, returns token and user info
- *       401:
- *         description: Invalid credentials
- */
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ success: false, error: 'Email and password are required' });
-  }
-  const result = await authService.login(email, password, req.ip);
-  res.json({ success: true, ...result });
+  const result = await authService.login(email, password);
+  res.json({
+    token: result.token,
+    expiresIn: result.expiresIn,
+    user: {
+      id: result.user.id,
+      email: result.user.email,
+      name: result.user.name,
+      role: result.user.role,
+      organizationId: result.user.organizationId,
+    },
+  });
 });
 
-/**
- * @swagger
- * /api/auth/me:
- *   get:
- *     summary: Get current user profile
- *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Current user
- *       401:
- *         description: Unauthorized
- */
+const logout = asyncHandler(async (req, res) => {
+  await authService.logout(req.tokenJti);
+  res.json({ message: 'Logged out' });
+});
+
 const me = asyncHandler(async (req, res) => {
-  res.json({ success: true, user: req.user });
+  res.json({ user: req.user });
 });
 
-/**
- * @swagger
- * /api/auth/change-password:
- *   post:
- *     summary: Change own password
- *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
- */
-const changePassword = asyncHandler(async (req, res) => {
-  const { currentPassword, newPassword } = req.body;
-  if (!currentPassword || !newPassword) {
-    return res.status(400).json({ success: false, error: 'currentPassword and newPassword are required' });
-  }
-  if (newPassword.length < 6) {
-    return res.status(400).json({ success: false, error: 'New password must be at least 6 characters' });
-  }
-  await authService.changePassword(req.user.id, currentPassword, newPassword, req.ip);
-  res.json({ success: true, message: 'Password changed successfully' });
+const verifyPassword = asyncHandler(async (req, res) => {
+  const { password } = req.body;
+  await authService.verifyPassword(req.user.id, password);
+  res.json({ success: true, message: 'Password verified' });
 });
 
-module.exports = { login, me, changePassword };
+module.exports = { login, logout, me, verifyPassword };
