@@ -6,6 +6,9 @@ const router = Router();
 
 router.use(authenticate);
 
-router.get('/daily-metrics', dashboardController.getDailyMetrics);
+router.get('/summary', dashboardController.getSummary);
+router.get('/activity', dashboardController.getActivity);
+router.get('/online-trend', dashboardController.getOnlineTrend);
+router.get('/daily-reading-counts', dashboardController.getDailyReadingCounts);
 
 module.exports = router;

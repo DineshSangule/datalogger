@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { ToastService } from './core/services/toast.service';
-
+import { MqttService } from './core/services/mqtt.service';
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -69,4 +69,5 @@ import { ToastService } from './core/services/toast.service';
 })
 export class App {
   toastService = inject(ToastService);
+  private mqttService = inject(MqttService);
 }

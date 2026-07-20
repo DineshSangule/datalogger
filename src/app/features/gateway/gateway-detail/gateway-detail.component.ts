@@ -64,8 +64,23 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.initSensorForm();
     const gwId = this.route.snapshot.paramMap.get('id')!;
-    const gw = this.gatewayService.getById(gwId);
-    this.gateway.set(gw || null);
+
+    this.gatewayService.fetchById(gwId).subscribe({
+      next: (gw) => this.gateway.set(gw),
+      error: (err) => {
+        console.error(err);
+        this.toast.error('Gateway not found');
+        this.router.navigate(['/gateways']);
+      }
+    });
+
+    const gwSub = this.gatewayService.getAll().subscribe(gws => {
+      const found = gws.find(g => g.id === gwId || g.imei === gwId);
+      if (found) {
+        this.gateway.set(found);
+      }
+    });
+    this.subs.push(gwSub);
 
     const sub = this.sensorService.getByGateway(gwId).subscribe(sList => this.sensors.set(sList));
     this.subs.push(sub);
@@ -79,6 +94,7 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
       name: ['', [Validators.required]],
       type: ['temperature' as SensorType, [Validators.required]],
       slaveId: [1, [Validators.required, Validators.min(1), Validators.max(255)]],
+      key: ['', [Validators.required]],
       unit: ['°C', [Validators.required]],
       minValue: [0],
       maxValue: [100],
@@ -431,6 +447,7 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
     this.sensorForm.reset({
       type: 'temperature',
       slaveId: this.sensors().length + 1,
+      key: '',
       status: 'online',
       minValue: -10,
       maxValue: 60,
@@ -447,6 +464,7 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
     this.sensorEditMode.set(true); this.sensorEditId.set(sensor.id);
     this.sensorForm.patchValue({
       ...sensor,
+      key: sensor.key || '',
       tankHeight: sensor.tankHeight || 2000,
       tankArea: sensor.tankArea || 785400,
       sensorOffset: sensor.sensorOffset || 150
@@ -465,13 +483,26 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
     const val = this.sensorForm.value;
     const gwId = this.gateway()!.id;
     if (this.sensorEditMode()) {
-      this.sensorService.update(this.sensorEditId()!, val);
-      this.toast.success('Sensor updated successfully');
+      this.sensorService.update(this.sensorEditId()!, val).subscribe({
+        next: () => {
+          this.toast.success('Sensor updated successfully');
+          this.sensorModal.set(false);
+        },
+        error: (err) => {
+          this.toast.error(err.error?.error || 'Failed to update sensor');
+        }
+      });
     } else {
-      this.sensorService.add({ ...val, gatewayId: gwId });
-      this.toast.success('Sensor added successfully');
+      this.sensorService.add({ ...val, gatewayId: gwId }).subscribe({
+        next: () => {
+          this.toast.success('Sensor added successfully');
+          this.sensorModal.set(false);
+        },
+        error: (err) => {
+          this.toast.error(err.error?.error || 'Failed to add sensor');
+        }
+      });
     }
-    this.sensorModal.set(false);
   }
 
   toggleDeleteConfirm(id: string, event: MouseEvent): void {
@@ -485,9 +516,15 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
 
   deleteSensor(id: string, event: MouseEvent): void {
     event.stopPropagation();
-    this.sensorService.delete(id);
-    this.toast.warning('Sensor deleted');
-    this.activeDeleteConfirmId.set(null);
+    this.sensorService.delete(id).subscribe({
+      next: () => {
+        this.toast.warning('Sensor deleted');
+        this.activeDeleteConfirmId.set(null);
+      },
+      error: (err) => {
+        this.toast.error(err.error?.error || 'Failed to delete sensor');
+      }
+    });
   }
 
   openReport(sensor: Sensor, e: MouseEvent): void {

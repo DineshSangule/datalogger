@@ -1,24 +1,14 @@
 {
-  "name": "phmc-backend",
+  "name": "datalogger-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "PHMC API — Express + MySQL + Redis",
+  "description": "Datalogger API — Express + MySQL + Redis",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "db:schema": "node scripts/run-sql.js sql/schema.sql",
-    "db:seed": "node scripts/run-sql.js sql/seed.sql",
-    "db:migrate-hwid": "node scripts/run-sql.js sql/migrate-hwid.sql",
-    "db:migrate-drop-fault-status": "node scripts/run-sql.js sql/migrate-drop-fault-status.sql",
-    "db:migrate-drop-live-columns": "node scripts/run-sql.js sql/migrate-drop-live-columns.sql",
-    "db:migrate-device-logs": "node scripts/run-sql.js sql/migrate-device-logs.sql",
-    "db:migrate-device-schedule-runtime": "node scripts/run-sql.js sql/migrate-device-schedule-runtime.sql",
-    "db:migrate-device-schedule-runtime-status": "node scripts/run-sql.js sql/migrate-device-schedule-runtime-status.sql",
-    "db:migrate-device-power-factor": "node scripts/run-sql.js sql/migrate-device-power-factor.sql",
-    "db:migrate-daily-metrics": "node scripts/run-sql.js sql/migrate-daily-metrics.sql",
-    "db:migrate-device-groups": "node scripts/run-sql.js sql/migrate-device-groups.sql",
-    "mock": "node mock.js"
+    "db:seed": "node scripts/run-sql.js sql/seed.sql"
   },
   "dependencies": {
     "cors": "^2.8.5",

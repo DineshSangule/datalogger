@@ -1,95 +1,67 @@
 const mqtt = require('mqtt');
 const env = require('../config/env');
-const liveDataService = require('./liveData.service');
-const { getRedis } = require('../redis/client');
-const { phmcLastUpdatedKey } = require('../utils/keys');
-const { formatLocalDateTime } = require('../utils/timezone.util');
-
-const PUMP_ON_COMMAND = JSON.stringify({
-  type: 'control',
-  id: 1,
-  key: 1,
-  value: 1,
-});
-
-const PUMP_OFF_COMMAND = JSON.stringify({
-  type: 'control',
-  id: 1,
-  key: 1,
-  value: 0,
-});
+const { cacheLivePayload } = require('./liveData.service');
 
 let client;
 
 function parseTopic(topic) {
-  const prefix = env.mqtt.topicPrefix;
-  const pattern = new RegExp(
-    `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/]+)/(data|config|notify)$`,
-  );
-  const match = topic.match(pattern);
-  if (!match) {
-    return null;
+  // Try matching standard prefixless topic: <hwid>/<channel>
+  let match = topic.match(/^([^/]+)\/(data|config|notify|cmd)$/);
+  if (match) {
+    return { hwid: match[1], channel: match[2] };
   }
-  return { hwid: match[1], channel: match[2] };
+
+  // Fallback: match with prefix if present, e.g., <prefix>/<hwid>/<channel>
+  const prefix = env.mqtt.topicPrefix;
+  if (prefix) {
+    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`^${escaped}\/([^/]+)\/(data|config|notify|cmd)$`);
+    match = topic.match(pattern);
+    if (match) {
+      return { hwid: match[1], channel: match[2] };
+    }
+  }
+
+  return null;
 }
 
-async function handleMessage(topic, raw) {
+async function handleMessage(topic, rawStr) {
   const parsed = parseTopic(topic);
-  if (!parsed) {
-    return;
-  }
+  if (!parsed) return;
 
   let payload;
   try {
-    payload = JSON.parse(raw);
-    payload.isNotify = topic.includes('/notify')
-
+    payload = JSON.parse(rawStr);
   } catch {
     console.warn('[mqtt] Invalid JSON on', topic);
     return;
   }
 
+  const { hwid, channel } = parsed;
+
   try {
-    if (parsed.channel === 'data') {
-      await liveDataService.cacheDeviceMqttData(parsed.hwid, payload);
+    if (channel === 'data') {
+      await cacheLivePayload(hwid, payload);
     }
-    else if (parsed.channel === 'notify') {
-      //  console.log(`notify data:`, payload);
-      const redis = await getRedis();
-      const record = {
-        last_updated: formatLocalDateTime(),
-        data: payload,
-      };
-      await redis.setEx(
-        `${phmcLastUpdatedKey(parsed.hwid)}:notify`,
-        100, // 5 minutes TTL
-        JSON.stringify(record)
-      );
-    }
+    console.log("[mqtt] Message on", topic, "payload", payload);
 
   } catch (err) {
-    if (err.statusCode === 404) {
-      // console.warn(`[mqtt] Unknown device hwid=${parsed.hwid} (${topic})`);
-      return;
-    }
-    console.error('[mqtt] Failed to cache message:', err.message);
+    if (err.status === 404) return;
+    console.error('[mqtt] Error handling message:', err.message);
   }
 }
 
 function startMqttService() {
   if (!env.mqtt.enabled) {
-    console.log('[mqtt] Skipped (set MQTT_USERNAME to enable)');
+    console.log('[mqtt] Skipped — set MQTT_USERNAME in .env to enable');
     return null;
   }
-
-  if (client) {
-    return client;
-  }
+  if (client) return client;
 
   const { host, port, protocol, username, password, topicPrefix } = env.mqtt;
   const brokerUrl = `${protocol}://${host}:${port}`;
 
-  console.log('[mqtt] Connecting to:', brokerUrl, username, password, topicPrefix);
+  console.log(`[mqtt] Connecting to ${brokerUrl} (prefix: ${topicPrefix})`);
 
   client = mqtt.connect(brokerUrl, {
     username,
@@ -99,57 +71,43 @@ function startMqttService() {
   });
 
   client.on('connect', () => {
-    const dataTopic = `${topicPrefix}/+/data`;
-    const configTopic = `${topicPrefix}/+/config`;
-    const notifyTopic = `${topicPrefix}/+/notify`;
-    client.subscribe([dataTopic, configTopic, notifyTopic], err => {
+    const topics = [
+      `+/data`,
+    ];
+    client.subscribe(topics, err => {
       if (err) {
-        console.error('[mqtt] Subscribe failed:', err.message);
+        console.error('[mqtt] Subscribe error:', err.message);
         return;
       }
-      console.log(`[mqtt] Connected to ${brokerUrl}`);
-      console.log(`[mqtt] Subscribed: ${dataTopic}, ${configTopic}, ${notifyTopic}`);
+      console.log('[mqtt] Connected:', brokerUrl);
+      console.log('[mqtt] Subscribed:', topics.join(', '));
     });
   });
 
   client.on('message', (topic, buffer) => {
-    // console.log('[mqtt] Message received:', topic, buffer.toString('utf8'));
-    handleMessage(topic, buffer.toString('utf8')).catch(err => {
-      console.error('[mqtt] Message handler error:', err.message);
-    });
+    handleMessage(topic, buffer.toString('utf8')).catch(err =>
+      console.error('[mqtt] Message handler error:', err.message)
+    );
   });
 
-  client.on('error', err => {
-    console.error('[mqtt]', err.message);
-  });
-
-  client.on('reconnect', () => {
-    console.log('[mqtt] Reconnecting…');
-  });
+  client.on('error', err => console.error('[mqtt]', err.message));
+  client.on('reconnect', () => console.log('[mqtt] Reconnecting…'));
 
   return client;
 }
 
 async function stopMqttService() {
-  if (!client) {
-    return;
-  }
-
-  await new Promise(resolve => {
-    client.end(false, {}, () => resolve());
-  });
+  if (!client) return;
+  await new Promise(resolve => client.end(false, {}, resolve));
   client = null;
 }
 
-function publishPumpControl(hwid, on) {
-  if (!client?.connected || !hwid) {
-    return false;
-  }
-  const topic = `${env.mqtt.topicPrefix}/${hwid}`;
-  client.publish(topic, on ? PUMP_ON_COMMAND : PUMP_OFF_COMMAND);
+function publishCommand(hwid, command) {
+  if (!client?.connected || !hwid) return false;
+  const topic = env.mqtt.topicPrefix ? `${env.mqtt.topicPrefix}/${hwid}/cmd` : `${hwid}/cmd`;
+  client.publish(topic, JSON.stringify(command));
   return true;
 }
-
 
 function isMqttConnected() {
   return Boolean(client?.connected);
@@ -158,7 +116,7 @@ function isMqttConnected() {
 module.exports = {
   startMqttService,
   stopMqttService,
-  parseTopic,
-  publishPumpControl,
+  publishCommand,
   isMqttConnected,
+  parseTopic,
 };

@@ -27,14 +27,14 @@
         </button>
         <button (click)="onFilter('online')"
           [ngClass]="filterStatus() === 'online' 
-            ? 'bg-brand-500 border-brand-500 text-white font-bold shadow-sm' 
+            ? 'bg-leaf-600 border-leaf-600 text-white font-bold shadow-sm' 
             : 'text-zinc-500 dark:text-zinc-400 bg-transparent border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'"
           class="h-9 px-4 rounded-lg text-sm font-semibold border cursor-pointer transition">
           Online
         </button>
         <button (click)="onFilter('offline')"
           [ngClass]="filterStatus() === 'offline' 
-            ? 'bg-brand-500 border-brand-500 text-white font-bold shadow-sm' 
+            ? 'bg-rose-600 border-rose-600 text-white font-bold shadow-sm' 
             : 'text-zinc-500 dark:text-zinc-400 bg-transparent border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'"
           class="h-9 px-4 rounded-lg text-sm font-semibold border cursor-pointer transition">
           Offline
@@ -197,8 +197,6 @@
           </svg>
           <span class="font-mono">{{ timeSince(gw.lastDataTime) }}</span>
         </div>
-        <span class="font-mono bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-[9px]">{{ gw.firmwareVersion
-          }}</span>
       </div>
     </div>
   </div>
@@ -241,8 +239,10 @@
 
         <!-- Section: Basic Info -->
         <div>
-          <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-550 mb-3 flex items-center gap-2">
-            <span class="w-4 h-px bg-zinc-200 dark:bg-zinc-700"></span>Basic Information<span class="flex-1 h-px bg-zinc-200 dark:bg-zinc-700"></span>
+          <p
+            class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-550 mb-3 flex items-center gap-2">
+            <span class="w-4 h-px bg-zinc-200 dark:bg-zinc-700"></span>Basic Information<span
+              class="flex-1 h-px bg-zinc-200 dark:bg-zinc-700"></span>
           </p>
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col">
@@ -262,33 +262,43 @@
               </span>
             </div>
             <div class="flex flex-col col-span-2">
-              <label class="z-label" for="gw-imei">IMEI Number</label>
-              <input id="gw-imei" formControlName="imei" placeholder="e.g. 358000000000000" class="z-input font-mono" maxlength="15" />
+              <label class="z-label" for="gw-imei">IMEI / Hardware ID <span class="text-red-500">*</span></label>
+              <input id="gw-imei" formControlName="imei" placeholder="e.g. 862360079830480" class="z-input font-mono" />
+              <span class="text-[10px] text-red-500 mt-1"
+                *ngIf="gatewayForm.get('imei')?.touched && gatewayForm.get('imei')?.invalid">
+                IMEI / Hardware ID is required (8 to 32 characters)
+              </span>
             </div>
           </div>
         </div>
 
         <!-- Section: Coordinates -->
         <div>
-          <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-550 mb-3 flex items-center gap-2">
-            <span class="w-4 h-px bg-zinc-200 dark:bg-zinc-700"></span>Coordinates<span class="flex-1 h-px bg-zinc-200 dark:bg-zinc-700"></span>
+          <p
+            class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-550 mb-3 flex items-center gap-2">
+            <span class="w-4 h-px bg-zinc-200 dark:bg-zinc-700"></span>Coordinates<span
+              class="flex-1 h-px bg-zinc-200 dark:bg-zinc-700"></span>
           </p>
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col">
               <label class="z-label" for="gw-lat">Latitude</label>
-              <input id="gw-lat" formControlName="lat" type="number" step="0.000001" placeholder="e.g. 23.022505" class="z-input font-mono" />
+              <input id="gw-lat" formControlName="lat" type="number" step="0.000001" placeholder="e.g. 23.022505"
+                class="z-input font-mono" />
             </div>
             <div class="flex flex-col">
               <label class="z-label" for="gw-lng">Longitude</label>
-              <input id="gw-lng" formControlName="lng" type="number" step="0.000001" placeholder="e.g. 72.571365" class="z-input font-mono" />
+              <input id="gw-lng" formControlName="lng" type="number" step="0.000001" placeholder="e.g. 72.571365"
+                class="z-input font-mono" />
             </div>
           </div>
         </div>
 
         <!-- Section: Dates -->
         <div>
-          <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-550 mb-3 flex items-center gap-2">
-            <span class="w-4 h-px bg-zinc-200 dark:bg-zinc-700"></span>Dates & Activity<span class="flex-1 h-px bg-zinc-200 dark:bg-zinc-700"></span>
+          <p
+            class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-550 mb-3 flex items-center gap-2">
+            <span class="w-4 h-px bg-zinc-200 dark:bg-zinc-700"></span>Dates & Activity<span
+              class="flex-1 h-px bg-zinc-200 dark:bg-zinc-700"></span>
           </p>
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col">

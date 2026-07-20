@@ -1,85 +1,133 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
+import { map, tap } from 'rxjs/operators';
 import { Gateway } from '../models/gateway.model';
-
-const MOCK_GATEWAYS: Gateway[] = [
-  {
-    id: 'gw-001', name: 'Gateway Alpha', area: 'Field A - North', status: 'online',
-    wifiStrength: 87, lastDataTime: new Date(), totalSensors: 6, onlineSensors: 5,
-    offlineSensors: 1, ipAddress: '192.168.1.101', firmwareVersion: 'v2.4.1',
-    location: 'Plot 12, Block A', createdAt: new Date('2024-01-15')
-  },
-  {
-    id: 'gw-002', name: 'Gateway Beta', area: 'Field B - South', status: 'online',
-    wifiStrength: 62, lastDataTime: new Date(Date.now() - 60000), totalSensors: 4,
-    onlineSensors: 4, offlineSensors: 0, ipAddress: '192.168.1.102', firmwareVersion: 'v2.4.1',
-    location: 'Plot 7, Block B', createdAt: new Date('2024-02-10')
-  },
-  {
-    id: 'gw-003', name: 'Gateway Gamma', area: 'Greenhouse 1', status: 'online',
-    wifiStrength: 34, lastDataTime: new Date(Date.now() - 300000), totalSensors: 5,
-    onlineSensors: 3, offlineSensors: 2, ipAddress: '192.168.1.103', firmwareVersion: 'v2.3.8',
-    location: 'Greenhouse Complex', createdAt: new Date('2024-03-05')
-  },
-  {
-    id: 'gw-004', name: 'Gateway Delta', area: 'Storage Unit', status: 'offline',
-    wifiStrength: 0, lastDataTime: new Date(Date.now() - 7200000), totalSensors: 3,
-    onlineSensors: 0, offlineSensors: 3, ipAddress: '192.168.1.104', firmwareVersion: 'v2.3.5',
-    location: 'Warehouse Block C', createdAt: new Date('2024-01-28')
-  },
-  {
-    id: 'gw-005', name: 'Gateway Epsilon', area: 'Field C - East', status: 'online',
-    wifiStrength: 91, lastDataTime: new Date(), totalSensors: 5, onlineSensors: 5,
-    offlineSensors: 0, ipAddress: '192.168.1.105', firmwareVersion: 'v2.4.1',
-    location: 'Plot 3, Block C', createdAt: new Date('2024-04-12')
-  },
-];
+import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
 export class GatewayService {
-  private gateways$ = new BehaviorSubject<Gateway[]>([...MOCK_GATEWAYS]);
+  private api = inject(ApiService);
+  private gateways$ = new BehaviorSubject<Gateway[]>([]);
+
+  constructor() {
+    this.loadAll();
+  }
+
+  private loadAll(): void {
+    this.api.get<{ data: any[] }>('/gateways').subscribe({
+      next: (res) => {
+        const currentList = this.gateways$.value;
+        const list = res.data.map(g => {
+          const mapped = this.mapGateway(g);
+          const existing = currentList.find(c => c.id === mapped.id || (c.imei && c.imei === mapped.imei));
+          if (existing) {
+            return {
+              ...mapped,
+              status: existing.status,
+              wifiStrength: existing.wifiStrength || mapped.wifiStrength,
+              lastDataTime: existing.lastDataTime || mapped.lastDataTime
+            };
+          }
+          return mapped;
+        });
+        this.gateways$.next(list);
+      },
+      error: (err) => console.error('Failed to load gateways', err)
+    });
+  }
+
+  fetchById(id: string): Observable<Gateway> {
+    return this.api.get<{ data: any }>(`/gateways/${id}`).pipe(
+      map(res => {
+        const mapped = this.mapGateway(res.data);
+        const existing = this.gateways$.value.find(g => g.id === id || (mapped.imei && g.imei === mapped.imei));
+        if (existing) {
+          return {
+            ...mapped,
+            status: existing.status,
+            wifiStrength: existing.wifiStrength || mapped.wifiStrength,
+            lastDataTime: existing.lastDataTime || mapped.lastDataTime
+          };
+        }
+        return mapped;
+      })
+    );
+  }
 
   getAll(): Observable<Gateway[]> {
     return this.gateways$.asObservable();
   }
 
+  getDevices(): Observable<Gateway[]> {
+    return this.getAll();
+  }
+
   getById(id: string): Gateway | undefined {
-    return this.gateways$.value.find(g => g.id === id);
+    return this.gateways$.value.find(g => g.id === id || g.imei === id);
   }
 
-  add(gateway: Omit<Gateway, 'id' | 'createdAt' | 'lastDataTime'>): void {
-    const newGw: Gateway = {
-      ...gateway,
-      id: 'gw-' + Date.now(),
-      createdAt: new Date(),
-      lastDataTime: new Date(),
-    };
-    this.gateways$.next([...this.gateways$.value, newGw]);
+  updateLocalStatus(id: string, status: 'online' | 'offline', wifiStrength?: number, lastDataTime = new Date()): void {
+    const list = [...this.gateways$.value];
+    const idx = list.findIndex(g => g.id === id || g.imei === id);
+    if (idx !== -1) {
+      list[idx] = {
+        ...list[idx],
+        status,
+        wifiStrength: wifiStrength !== undefined ? wifiStrength : list[idx].wifiStrength,
+        lastDataTime
+      };
+      this.gateways$.next(list);
+    }
   }
 
-  update(id: string, updates: Partial<Gateway>): void {
-    const list = this.gateways$.value.map(g => g.id === id ? { ...g, ...updates } : g);
-    this.gateways$.next(list);
+  add(gateway: Omit<Gateway, 'id' | 'createdAt' | 'lastDataTime'>): Observable<any> {
+    const externalId = 'gw-' + Date.now();
+    return this.api.post<{ data: any }>('/gateways', {
+      external_id: externalId,
+      hwid: gateway.imei,
+      name: gateway.name,
+      area: gateway.area,
+      location: gateway.location,
+    }).pipe(
+      tap(() => this.loadAll())
+    );
   }
 
-  delete(id: string): void {
-    this.gateways$.next(this.gateways$.value.filter(g => g.id !== id));
+  update(id: string, updates: Partial<Gateway>): Observable<any> {
+    return this.api.put<{ data: any }>(`/gateways/${id}`, {
+      name: updates.name,
+      area: updates.area,
+      location: updates.location,
+      hwid: updates.imei,
+    }).pipe(
+      tap(() => this.loadAll())
+    );
   }
 
-  private isSimulating = false;
+  delete(id: string): Observable<any> {
+    return this.api.delete(`/gateways/${id}`).pipe(
+      tap(() => this.loadAll())
+    );
+  }
 
   simulateRealtime(): void {
-    if (this.isSimulating) return;
-    this.isSimulating = true;
-    const updated = this.gateways$.value.map(gw => {
-      if (gw.status === 'offline') return gw;
-      const drift = (Math.random() - 0.5) * 6;
-      return {
-        ...gw,
-        wifiStrength: Math.round(Math.min(100, Math.max(10, gw.wifiStrength + drift))),
-        lastDataTime: gw.status === 'online' ? new Date() : gw.lastDataTime,
-      };
-    });
-    this.gateways$.next(updated);
+    // No-op for real backend integration
+  }
+
+  private mapGateway(g: any): Gateway {
+    return {
+      id: g.id,
+      name: g.name,
+      area: g.area,
+      status: g.status === 'warning' ? 'online' : (g.status || 'offline'),
+      wifiStrength: Number(g.wifiStrength || 0),
+      lastDataTime: g.lastDataTime ? new Date(g.lastDataTime) : new Date(),
+      totalSensors: Number(g.totalSensors || 0),
+      onlineSensors: Number(g.onlineSensors || 0),
+      offlineSensors: Number(g.offlineSensors || 0),
+      location: g.location || '',
+      createdAt: g.createdAt ? new Date(g.createdAt) : new Date(),
+      imei: g.hwid || '',
+    };
   }
 }

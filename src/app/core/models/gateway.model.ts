@@ -10,8 +10,8 @@ export interface Gateway {
   totalSensors: number;
   onlineSensors: number;
   offlineSensors: number;
-  ipAddress: string;
-  firmwareVersion: string;
+  ipAddress?: string;
+  firmwareVersion?: string;
   location: string;
   createdAt: Date;
 

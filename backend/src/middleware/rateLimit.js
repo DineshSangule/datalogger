@@ -4,6 +4,9 @@ const { rateLimitKey } = require('../utils/keys');
 
 function createRateLimiter(routeKey) {
   return async (req, res, next) => {
+    if (env.nodeEnv === 'development') {
+      return next();
+    }
     try {
       const redis = await getRedis();
       const ip = req.ip || req.socket.remoteAddress || 'unknown';

@@ -1,6 +1,7 @@
 const cron = require('node-cron');
 const env = require('../config/env');
 const liveDataService = require('../services/liveData.service');
+const readingsService = require('../services/readings.service');
 
 let task;
 
@@ -13,12 +14,13 @@ function startLiveDataCron() {
     env.cronLiveDataSave,
     async () => {
       try {
-        const result = await liveDataService.scanAndPersistAllLiveKeys();
-        if (result.saved > 0) {
-          console.log(`[cron] Saved ${result.saved} device log row(s) to MySQL`);
+        const records = await liveDataService.collectLiveReadingsForPersist();
+        if (records.length > 0) {
+          await readingsService.bulkInsert(records);
+          console.log(`[cron] Saved ${records.length} sensor reading(s) to MySQL`);
         }
       } catch (err) {
-        console.error('[cron] Failed to persist live data:', err.message);
+        console.error('[cron] Failed to persist live readings:', err.message);
       }
     },
     { scheduled: true },

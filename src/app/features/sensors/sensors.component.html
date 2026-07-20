@@ -1,0 +1,355 @@
+<div class="page-container fade-in-up flex flex-col gap-6 text-[var(--text-primary)]">
+  <!-- Header -->
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold tracking-tight text-zinc-900 dark:text-white leading-tight">Sensors Directory</h1>
+      <p class="text-xs text-zinc-500 mt-1 leading-none">List of all hardware Modbus and analog sensors reporting to the
+        Dataloggers.</p>
+    </div>
+  </div>
+
+  <!-- Filters & Search Toolbar -->
+  <div
+    class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-lg">
+    <!-- Search -->
+    <div class="relative max-w-sm w-full">
+      <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+        <svg class="w-4 h-4 text-zinc-400 dark:text-zinc-550" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+        </svg>
+      </span>
+      <input placeholder="Search by name, key, or gateway..." [ngModel]="searchTerm()"
+        (ngModelChange)="onSearch($event)" id="sensor-search" class="z-input !pl-10" />
+    </div>
+
+    <!-- Dropdown Type Filter & Tab filters -->
+    <div class="flex flex-wrap items-center gap-4">
+      <div class="flex items-center gap-2">
+        <label class="text-xs font-semibold text-zinc-400 dark:text-zinc-500" for="type-filter">Type:</label>
+        <select id="type-filter" [ngModel]="selectedType()" (ngModelChange)="onTypeChange($event)"
+          class="z-input z-select min-w-[150px] !h-9 text-xs">
+          <option *ngFor="let type of sensorTypes" [value]="type.value">
+            {{ type.label }}
+          </option>
+        </select>
+      </div>
+
+      <!-- Vertical Divider -->
+      <span class="hidden md:block h-6 w-px bg-zinc-200 dark:bg-zinc-850"></span>
+
+      <!-- Tabs -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button (click)="onTabChange('all')"
+          [ngClass]="selectedTab() === 'all' 
+            ? 'bg-brand-500 border-brand-500 text-white font-bold shadow-sm' 
+            : 'text-zinc-500 dark:text-zinc-400 bg-transparent border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-850'"
+          class="h-9 px-3.5 rounded-lg text-xs font-semibold border cursor-pointer transition">
+          All ({{ countByStatus('all') }})
+        </button>
+        <button (click)="onTabChange('online')"
+          [ngClass]="selectedTab() === 'online' 
+            ? 'bg-leaf-600 border-leaf-600 text-white font-bold shadow-sm' 
+            : 'text-zinc-500 dark:text-zinc-400 bg-transparent border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-850'"
+          class="h-9 px-3.5 rounded-lg text-xs font-semibold border cursor-pointer transition">
+          Online ({{ countByStatus('online') }})
+        </button>
+        <button (click)="onTabChange('offline')"
+          [ngClass]="selectedTab() === 'offline' 
+            ? 'bg-rose-600 border-rose-600 text-white font-bold shadow-sm' 
+            : 'text-zinc-500 dark:text-zinc-400 bg-transparent border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-850'"
+          class="h-9 px-3.5 rounded-lg text-xs font-semibold border cursor-pointer transition">
+          Offline ({{ countByStatus('offline') }})
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grid list of Sensor Cards -->
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" *ngIf="filtered().length > 0">
+    <div *ngFor="let s of filtered(); let i = index" [routerLink]="['/gateways', s.gatewayId, 'sensors', s.id]"
+      class="sensor-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col gap-4 shadow-lg cursor-pointer transition border-t-4 hover:shadow-xl hover:border-zinc-300 dark:hover:border-zinc-700 hover:-translate-y-0.5 relative"
+      [style.border-top-color]="getSensorMeta(s.type).color" [class.opacity-60]="s.status === 'offline'"
+      [style.animation-delay]="i * 40 + 'ms'" style="animation: fadeInUp 0.4s ease both">
+
+      <!-- Top header layout -->
+      <div class="flex items-start justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg flex items-center justify-center bg-zinc-100 dark:bg-zinc-800/80"
+            [style.color]="getSensorMeta(s.type).color">
+            <ng-container [ngSwitch]="s.type">
+              <svg *ngSwitchCase="'temperature'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M9 19V6a3 3 0 016 0v13M9 19a3 3 0 11-6 0M9 19h6m-3-7V9m0-3V5"></path>
+              </svg>
+              <svg *ngSwitchCase="'humidity'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v13.5a4 4 0 11-8 0C4 10.5 12 3 12 3z">
+                </path>
+              </svg>
+              <svg *ngSwitchCase="'ultrasonic'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 11-6 0 3 3 0 016 0z"></path>
+              </svg>
+              <svg *ngSwitchCase="'pressure'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z">
+                </path>
+              </svg>
+              <svg *ngSwitchCase="'co2'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+              </svg>
+              <svg *ngSwitchCase="'light'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z">
+                </path>
+              </svg>
+              <svg *ngSwitchCase="'energy'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+              </svg>
+              <svg *ngSwitchCase="'switch'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M5.636 18.364a9 9 0 010-12.728m12.728 0a9 9 0 010 12.728m-6.364-3.636v-6"></path>
+              </svg>
+              <svg *ngSwitchCase="'card'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z">
+                </path>
+              </svg>
+              <svg *ngSwitchCase="'flow'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+              </svg>
+              <svg *ngSwitchCase="'pm2'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path>
+              </svg>
+              <svg *ngSwitchCase="'pm2.5'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path>
+              </svg>
+              <svg *ngSwitchCase="'tds'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z">
+                </path>
+              </svg>
+            </ng-container>
+          </div>
+          <div>
+            <h3 class="font-bold text-zinc-900 dark:text-white text-base leading-tight">{{ s.name }}</h3>
+            <span class="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">Key: {{ s.key }} &middot; Slave: {{
+              s.slaveId }}</span>
+          </div>
+        </div>
+
+        <!-- Connection + Actions Group -->
+        <div class="flex items-center gap-2" (click)="$event.stopPropagation()">
+          <span class="status-badge" [class]="'status-' + s.status">
+            <span class="w-1.5 h-1.5 rounded-full animate-pulse" [ngClass]="{
+              'bg-leaf-500': s.status === 'online',
+              'bg-amber-500': s.status === 'warning',
+              'bg-rose-500': s.status === 'offline'
+            }"></span>
+            {{ s.status | titlecase }}
+          </span>
+
+          <!-- Edit -->
+          <button
+            class="w-7 h-7 flex items-center justify-center rounded bg-zinc-100 dark:bg-zinc-850 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-700 transition cursor-pointer"
+            (click)="openEdit(s, $event)" title="Edit Sensor">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
+              </path>
+            </svg>
+          </button>
+
+          <!-- Delete -->
+          <div class="relative">
+            <button
+              class="w-7 h-7 flex items-center justify-center rounded bg-zinc-100 dark:bg-zinc-850 text-zinc-500 dark:text-zinc-400 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-950/20 transition cursor-pointer"
+              (click)="toggleDeleteConfirm(s.id, $event)">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                </path>
+              </svg>
+            </button>
+
+            <!-- Inline Delete confirm balloon -->
+            <div *ngIf="activeDeleteConfirmId() === s.id" (click)="$event.stopPropagation()"
+              class="absolute right-0 top-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 p-3 rounded-lg shadow-2xl z-[100] flex flex-col gap-2 w-48 text-center">
+              <p class="text-xs text-zinc-805 dark:text-zinc-300 font-semibold leading-tight">Delete sensor?</p>
+              <div class="flex gap-2 justify-center">
+                <button (click)="activeDeleteConfirmId.set(null); $event.stopPropagation()"
+                  class="px-2 py-1 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[10px] font-bold text-zinc-700 dark:text-zinc-350 rounded cursor-pointer transition">
+                  No
+                </button>
+                <button (click)="deleteSensor(s.id, $event)"
+                  class="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white rounded cursor-pointer transition">
+                  Yes, Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gateway Info card association -->
+      <div
+        class="flex items-center gap-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-850/80 border border-zinc-150 dark:border-zinc-800 text-xs">
+        <svg class="w-4 h-4 text-zinc-400 dark:text-zinc-500 flex-shrink-0" fill="none" stroke="currentColor"
+          viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
+          </path>
+        </svg>
+        <span class="text-zinc-500 dark:text-zinc-400">Gateway:</span>
+        <a [routerLink]="['/gateways', s.gatewayId]" (click)="$event.stopPropagation()"
+          class="font-semibold text-brand-500 hover:underline hover:text-brand-400 transition truncate max-w-[150px]">
+          {{ s.gatewayName || 'Unknown Gateway' }}
+        </a>
+      </div>
+
+      <!-- Values -->
+      <div class="flex items-baseline gap-1 py-1" *ngIf="s.status !== 'offline'">
+        <ng-container [ngSwitch]="s.type">
+          <span *ngSwitchCase="'switch'"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-wider"
+            [style.color]="s.currentValue === 1 ? '#10b981' : '#ef4444'"
+            [style.borderColor]="s.currentValue === 1 ? '#10b98120' : '#ef444420'"
+            [style.backgroundColor]="s.currentValue === 1 ? '#10b98110' : '#ef444410'">
+            {{ s.currentValue === 1 ? 'ON' : 'OFF' }}
+          </span>
+          <div *ngSwitchDefault class="flex items-baseline gap-1">
+            <span class="text-3xl font-extrabold font-mono text-zinc-900 dark:text-white leading-none">
+              {{ s.currentValue | number:'1.1-2' }}
+            </span>
+            <span class="text-xs font-semibold text-zinc-550 dark:text-zinc-400">{{ s.unit }}</span>
+          </div>
+        </ng-container>
+      </div>
+
+      <div class="text-zinc-500 text-sm italic" *ngIf="s.status === 'offline'">
+        Device is offline
+      </div>
+
+      <!-- Action Footer -->
+      <div
+        class="flex items-center justify-between border-t border-zinc-150 dark:border-zinc-800/80 pt-3 text-xs mt-auto">
+        <span class="text-zinc-500">Range: {{ s.minValue }} – {{ s.maxValue }} {{ s.unit }}</span>
+        <span class="text-brand-500 hover:text-brand-400 font-bold inline-flex items-center gap-1">
+          View Detail
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path>
+          </svg>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty state -->
+  <div *ngIf="filtered().length === 0"
+    class="flex flex-col items-center justify-center p-12 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-900 shadow-inner">
+    <svg class="w-10 h-10 text-zinc-400 dark:text-zinc-655 mb-1" fill="none" stroke="currentColor" stroke-width="1.5"
+      viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+    </svg>
+    <h3 class="text-base font-bold text-zinc-800 dark:text-white mt-2">No sensors found</h3>
+    <p class="text-sm text-zinc-500 dark:text-zinc-400 mt-1">Try modifying your search text, type filters, or status tab
+      selections.</p>
+  </div>
+</div>
+
+<!-- ─── Edit Sensor Modal (Shadcn-style Dialog) ─── -->
+<div class="z-modal-backdrop" *ngIf="sensorModal()">
+  <div class="z-modal max-w-md w-full">
+    <!-- Header -->
+    <div class="z-modal-header">
+      <h2 class="z-modal-title flex items-center gap-2">
+        <svg class="w-5 h-5 text-brand-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+        </svg>
+        Edit Sensor Details
+      </h2>
+      <button class="z-modal-close" (click)="sensorModal.set(false)">✕</button>
+    </div>
+
+    <!-- Body -->
+    <div class="z-modal-body">
+      <form [formGroup]="sensorForm" class="flex flex-col gap-4">
+        <div class="flex flex-col">
+          <label class="z-label" for="sensor-name">Sensor Name</label>
+          <input id="sensor-name" formControlName="name" placeholder="e.g. Temperature Sensor" class="z-input" />
+          <span class="text-[10px] text-red-500 mt-1"
+            *ngIf="sensorForm.get('name')?.touched && sensorForm.get('name')?.invalid">
+            Name is required
+          </span>
+        </div>
+
+        <div class="flex flex-col">
+          <label class="z-label" for="sensor-key">Payload Key / Identifier</label>
+          <input id="sensor-key" formControlName="key" placeholder="e.g. temp" class="z-input" />
+          <span class="text-[10px] text-red-500 mt-1"
+            *ngIf="sensorForm.get('key')?.touched && sensorForm.get('key')?.invalid">
+            Key is required
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div class="flex flex-col">
+            <label class="z-label" for="sensor-type">Type</label>
+            <select id="sensor-type" formControlName="type" class="z-input z-select">
+              <option *ngFor="let t of sensorTypes" [value]="t.value">
+                {{ t.label }}
+              </option>
+            </select>
+          </div>
+          <div class="flex flex-col">
+            <label class="z-label" for="sensor-slave">Slave ID</label>
+            <input id="sensor-slave" type="number" formControlName="slaveId" placeholder="1" class="z-input" />
+            <span class="text-[10px] text-red-500 mt-1"
+              *ngIf="sensorForm.get('slaveId')?.touched && sensorForm.get('slaveId')?.invalid">
+              Required (1–255)
+            </span>
+          </div>
+        </div>
+
+        <div class="flex flex-col">
+          <label class="z-label" for="sensor-unit">Unit</label>
+          <input id="sensor-unit" formControlName="unit" placeholder="°C" class="z-input" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div class="flex flex-col">
+            <label class="z-label" for="sensor-min">Min Value</label>
+            <input id="sensor-min" type="number" formControlName="minValue" class="z-input" />
+          </div>
+          <div class="flex flex-col">
+            <label class="z-label" for="sensor-max">Max Value</label>
+            <input id="sensor-max" type="number" formControlName="maxValue" class="z-input" />
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Footer -->
+    <div class="z-modal-footer">
+      <button class="z-btn z-btn-secondary" (click)="sensorModal.set(false)">Cancel</button>
+      <button class="z-btn z-btn-primary" (click)="saveSensor()">Update Sensor</button>
+    </div>
+  </div>
+</div>

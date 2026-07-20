@@ -1,4 +1,5 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 
 function required(name, fallback) {
   const value = process.env[name] ?? fallback;
@@ -16,7 +17,7 @@ const env = {
     port: Number(process.env.DB_PORT || 3306),
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
-    database: process.env.DB_NAME || 'phmc',
+    database: process.env.DB_NAME || 'datalogger',
   },
   redis: {
     host: process.env.REDIS_HOST || '127.0.0.1',
@@ -38,14 +39,10 @@ const env = {
   appTimezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
   appTzOffset: process.env.APP_TZ_OFFSET || '+05:30',
   liveDataTtlSeconds: Number(process.env.LIVE_DATA_TTL_SECONDS || 900),
-  runtimeSessionTtlSeconds: Number(process.env.RUNTIME_SESSION_TTL_SECONDS || 120),
   cronLiveDataSave: process.env.CRON_LIVE_DATA_SAVE || '*/15 * * * *',
-  cronDailyMetricsRollup: process.env.CRON_DAILY_METRICS_ROLLUP || '*/15 * * * *',
-  /** Midnight — ensure device_logs has a partition for next month */
-  cronDeviceLogsPartition: process.env.CRON_DEVICE_LOGS_PARTITION || '0 0 * * *',
-  cronScheduleRuntime: process.env.CRON_SCHEDULE_RUNTIME || '*/1 * * * *',
-  /** Midnight (APP_TIMEZONE) — abort hold / idle-pending schedule runtime rows */
-  cronScheduleMidnightAbort: process.env.CRON_SCHEDULE_MIDNIGHT_ABORT || '0 0 * * *',
+  cronDailyMetrics: process.env.CRON_DAILY_METRICS || '5 0 * * *',
+  cronReadingsPartition: process.env.CRON_READINGS_PARTITION || '0 1 * * *',
+  gatewayOfflineSeconds: Number(process.env.GATEWAY_OFFLINE_SECONDS || 120),
   mqtt: {
     enabled: Boolean(process.env.MQTT_USERNAME),
     host: process.env.MQTT_HOST || 'mc.agromationindia.com',
@@ -53,7 +50,7 @@ const env = {
     protocol: process.env.MQTT_PROTOCOL || 'mqtt',
     username: process.env.MQTT_USERNAME || '',
     password: process.env.MQTT_PASSWORD || '',
-    topicPrefix: process.env.MQTT_TOPIC_PREFIX || 'vidani/mc',
+    topicPrefix: process.env.MQTT_TOPIC_PREFIX || 'datalogger',
   },
 };
 

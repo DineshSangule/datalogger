@@ -28,6 +28,10 @@ export const routes: Routes = [
         path: 'gateways/:id/sensors/:sensorId',
         loadComponent: () => import('./features/gateway/sensor-detail/sensor-detail.component').then(m => m.SensorDetailComponent)
       },
+      {
+        path: 'sensors',
+        loadComponent: () => import('./features/sensors/sensors.component').then(m => m.SensorsComponent)
+      },
     ]
   },
   { path: '**', redirectTo: '/dashboard' }

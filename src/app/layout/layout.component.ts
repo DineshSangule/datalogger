@@ -27,6 +27,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   menuItems = [
     { path: '/dashboard', label: 'Dashboard' },
     { path: '/gateways', label: 'Gateways' },
+    { path: '/sensors', label: 'Sensors' },
   ];
 
   notifications = [
@@ -86,6 +87,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (url.includes('/dashboard')) crumbs.push({ label: 'Dashboard' });
     else if (url.includes('/gateways/')) crumbs.push({ label: 'Gateways', path: '/gateways' }, { label: 'Gateway Detail' });
     else if (url.includes('/gateways')) crumbs.push({ label: 'Gateways' });
+    else if (url.includes('/sensors')) crumbs.push({ label: 'Sensors' });
     this.breadcrumbs.set(crumbs);
   }
 

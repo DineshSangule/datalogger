@@ -51,15 +51,13 @@ export class GatewayListComponent implements OnInit, OnDestroy {
       name: ['', [Validators.required]],
       area: ['', [Validators.required]],
       location: [''],
-      ipAddress: ['192.168.1.1'],
-      firmwareVersion: ['v2.4.1'],
       status: ['online' as GatewayStatus],
       wifiStrength: [85],
       totalSensors: [0],
       onlineSensors: [0],
       offlineSensors: [0],
       // Extended fields
-      imei: [''],
+      imei: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(32)]],
       lat: [null],
       lng: [null],
       registerDate: [''],
@@ -84,11 +82,9 @@ export class GatewayListComponent implements OnInit, OnDestroy {
     this.gatewayForm.reset({
       status: 'online',
       wifiStrength: 85,
-      firmwareVersion: 'v2.4.1',
       totalSensors: 0,
       onlineSensors: 0,
       offlineSensors: 0,
-      ipAddress: '192.168.1.',
       imei: '',
       lat: null,
       lng: null,
@@ -116,13 +112,26 @@ export class GatewayListComponent implements OnInit, OnDestroy {
     }
     const val = this.gatewayForm.value;
     if (this.editMode()) {
-      this.gatewayService.update(this.editId()!, val);
-      this.toast.success('Gateway updated successfully');
+      this.gatewayService.update(this.editId()!, val).subscribe({
+        next: () => {
+          this.toast.success('Gateway updated successfully');
+          this.modalVisible.set(false);
+        },
+        error: (err) => {
+          this.toast.error(err.error?.error || 'Failed to update gateway');
+        }
+      });
     } else {
-      this.gatewayService.add(val);
-      this.toast.success('Gateway added successfully');
+      this.gatewayService.add(val).subscribe({
+        next: () => {
+          this.toast.success('Gateway added successfully');
+          this.modalVisible.set(false);
+        },
+        error: (err) => {
+          this.toast.error(err.error?.error || 'Failed to add gateway');
+        }
+      });
     }
-    this.modalVisible.set(false);
   }
 
   toggleDeleteConfirm(id: string, event: MouseEvent): void {
@@ -136,9 +145,15 @@ export class GatewayListComponent implements OnInit, OnDestroy {
 
   deleteGateway(id: string, event: MouseEvent): void {
     event.stopPropagation();
-    this.gatewayService.delete(id);
-    this.toast.warning('Gateway deleted');
-    this.activeDeleteConfirmId.set(null);
+    this.gatewayService.delete(id).subscribe({
+      next: () => {
+        this.toast.warning('Gateway deleted');
+        this.activeDeleteConfirmId.set(null);
+      },
+      error: (err) => {
+        this.toast.error(err.error?.error || 'Failed to delete gateway');
+      }
+    });
   }
 
   getWifiColor(pct: number): string {

@@ -1622,30 +1622,32 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
   }
 
   loadData(gatewayId: string, sensorId: string): void {
-    const gw = this.gatewayService.getById(gatewayId);
-    if (gw) {
-      this.gateway.set(gw);
-    } else {
-      this.toast.error('Gateway not found');
-      this.router.navigate(['/gateways']);
-      return;
-    }
+    this.gatewayService.fetchById(gatewayId).subscribe({
+      next: (gw) => {
+        this.gateway.set(gw);
 
-    const found = this.sensorService.getById(sensorId);
-    if (found && found.gatewayId === gatewayId) {
-      this.sensor.set(found);
-      if (found.type === 'ultrasonic' && !this.isEditingConfig()) {
-        this.tankHeightVal.set(found.tankHeight || 2000);
-        this.tankAreaVal.set(found.tankArea || 785400);
-        this.sensorOffsetVal.set(found.sensorOffset || 150);
+        const found = this.sensorService.getById(sensorId);
+        if (found && found.gatewayId === gatewayId) {
+          this.sensor.set(found);
+          if (found.type === 'ultrasonic' && !this.isEditingConfig()) {
+            this.tankHeightVal.set(found.tankHeight || 2000);
+            this.tankAreaVal.set(found.tankArea || 785400);
+            this.sensorOffsetVal.set(found.sensorOffset || 150);
+          }
+        } else if (found) {
+          this.toast.error('Sensor does not belong to this gateway');
+          this.router.navigate(['/gateways', gatewayId]);
+        } else {
+          this.toast.error('Sensor not found');
+          this.router.navigate(['/gateways', gatewayId]);
+        }
+      },
+      error: (err) => {
+        console.error(err);
+        this.toast.error('Gateway not found');
+        this.router.navigate(['/gateways']);
       }
-    } else if (found) {
-      this.toast.error('Sensor does not belong to this gateway');
-      this.router.navigate(['/gateways', gatewayId]);
-    } else {
-      this.toast.error('Sensor not found');
-      this.router.navigate(['/gateways', gatewayId]);
-    }
+    });
   }
 
   getSensorMeta(type: SensorType) {
@@ -1667,13 +1669,34 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
   }
 
   generateReport(): void {
+    const s = this.sensor();
+    if (!s) {
+      this.toast.error('No active sensor selected');
+      return;
+    }
+
     this.reportLoading.set(true);
     this.reportLoaded.set(false);
-    setTimeout(() => {
-      this.reportLoading.set(false);
-      this.reportLoaded.set(true);
-      this.toast.success('Historical records retrieved successfully');
-    }, 1000);
+
+    const startStr = this.reportDateRange()[0].toISOString().split('T')[0];
+    const endStr = this.reportDateRange()[1].toISOString().split('T')[0];
+
+    this.sensorService.getReadings(s.id, startStr, endStr, '15min').subscribe({
+      next: (readings) => {
+        this.sensor.update(current => {
+          if (!current) return null;
+          return { ...current, history: readings };
+        });
+        this.reportLoading.set(false);
+        this.reportLoaded.set(true);
+        this.toast.success('Historical records retrieved successfully');
+      },
+      error: (err) => {
+        console.error('Failed to generate report:', err);
+        this.reportLoading.set(false);
+        this.toast.error('Failed to retrieve historical records');
+      }
+    });
   }
 
   exportCSV(): void {

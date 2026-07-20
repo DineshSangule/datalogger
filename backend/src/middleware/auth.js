@@ -6,10 +6,9 @@ const { httpError } = require('./errorHandler');
 
 async function authenticate(req, _res, next) {
   try {
-    const header = req.headers.authorization || '';
-    const [scheme, token] = header.split(' ');
+    const token = (req.headers.authorization || '').trim();
 
-    if (scheme !== 'Bearer' || !token) {
+    if (!token) {
       return next(httpError(401, 'Authentication required'));
     }
 

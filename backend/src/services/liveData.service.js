@@ -1,201 +1,133 @@
 const env = require('../config/env');
-const { query } = require('../db/pool');
 const { getRedis } = require('../redis/client');
-const { PHMC_LAST_UPDATED_PREFIX, phmcLastUpdatedKey, phmcLiveKey } = require('../utils/keys');
-const { buildLiveTelemetryRecord, hasTelemetryMetrics } = require('../utils/mqttPayload');
 const {
-  formatLocalDateTime,
-  parseLocalDateTime,
-} = require('../utils/timezone.util');
-const { getDeviceByHwid } = require('./devices.service');
-const { httpError } = require('../middleware/errorHandler');
+  dlLiveKey,
+  dlSensorLastKey,
+  DL_ACTIVITY_KEY,
+} = require('../utils/keys');
+const { formatLocalDateTime } = require('../utils/timezone.util');
+const { getGatewayByHwid } = require('./gateways.service');
+const { listSensors } = require('./sensors.service');
 
-/**
- * Cache vidani/mc/<imei>/data in Redis.
- * Key: phmc:last_updated:<imei>
- * Value: { last_updated: "YYYY-MM-DD HH:MM:SS", data: <device payload> }
- */
-async function cacheDeviceMqttData(imei, payload) {
-  const device = await getDeviceByHwid(imei);
-  if (!device) {
-    const err = new Error(`Device not found for hwid ${imei}`);
-    err.statusCode = 404;
-    throw err;
-  }
-
-  const previousCached = await getDeviceMqttData(imei);
-  const { handleDeviceTelemetry } = require('./deviceRuntime.service');
-  await handleDeviceTelemetry(device, previousCached?.data ?? null, payload);
-
-  const record = {
-    last_updated: formatLocalDateTime(),
-    data: payload,
-  };
+async function cacheLivePayload(hwid, payload) {
+  const gateway = await getGatewayByHwid(hwid);
+  if (!gateway) return null;
 
   const redis = await getRedis();
-  await redis.set(
-    phmcLastUpdatedKey(imei),
-    JSON.stringify(record)
-  );
-  await redis.setEx(
-    phmcLiveKey(device.hwid),
-    env.liveDataTtlSeconds,
-    JSON.stringify(record),
-  );
+  const now = formatLocalDateTime();
+  const ttl = env.liveDataTtlSeconds;
 
-  return record;
+  const snapshot = { hwid, last_updated: now, data: payload };
+  await redis.setEx(dlLiveKey(hwid), ttl, JSON.stringify(snapshot));
+
+  const sensors = await listSensors({ gatewayDbId: gateway.id });
+  const sensorMap = {};
+  for (const s of sensors) {
+    if (s.key) {
+      sensorMap[s.key] = s;
+    }
+    sensorMap[String(s.slaveId)] = s;
+  }
+
+  if (payload.sensors && typeof payload.sensors === 'object') {
+    for (const [slaveIdStr, sData] of Object.entries(payload.sensors)) {
+      const sensor = sensorMap[slaveIdStr];
+      if (!sensor) continue;
+
+      const value = Number(sData.value ?? sData.v ?? 0);
+      const unit = sData.unit ?? sensor.unit ?? '';
+
+      const lastRec = { value, unit, recorded_at: now };
+      await redis.setEx(dlSensorLastKey(sensor.id), ttl, JSON.stringify(lastRec));
+    }
+  }
+
+  await redis.lPush(DL_ACTIVITY_KEY, JSON.stringify({
+    time: now,
+    hwid,
+    msg: `${gateway.name ?? hwid} sent data`,
+    type: 'info',
+  }));
+  await redis.lTrim(DL_ACTIVITY_KEY, 0, 99);
+
+  return snapshot;
 }
 
-async function getDeviceMqttData(imei) {
+async function getGatewayLiveData(hwid) {
   const redis = await getRedis();
-  const raw = await redis.get(phmcLastUpdatedKey(imei));
-  if (!raw) {
-    return null;
-  }
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  const raw = await redis.get(dlLiveKey(hwid));
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
-async function cacheMqttMessage(hwid, payload, channel) {
-  console.log('[cacheMqttMessage] hwid:', hwid, 'payload:', payload, 'channel:', channel);
-  if (channel === 'data') {
-    return cacheDeviceMqttData(hwid, payload);
-  }
-  return null;
-}
-
-async function setLiveData(externalId, payload) {
-  const { getDeviceDbRowByExternalId } = require('./devices.service');
-  const device = await getDeviceDbRowByExternalId(externalId);
-  return cacheDeviceMqttData(device.hwid, payload);
-}
-
-async function getLiveData(externalId) {
-  const { getDeviceDbRowByExternalId } = require('./devices.service');
-  const device = await getDeviceDbRowByExternalId(externalId);
-  const cached = await getDeviceMqttData(device.hwid);
-
-  if (!cached?.data) {
-    throw httpError(404, 'No live data cached for this device');
-  }
-
-  const telemetry = buildLiveTelemetryRecord(cached.data, device.hwid, 'data');
-  return {
-    deviceId: device.id,
-    externalId: device.external_id,
-    hwid: device.hwid,
-    last_updated: cached.last_updated,
-    data: cached.data,
-    ...telemetry,
-  };
-}
-
-async function insertDeviceLog(record) {
-  const lastUpdated =
-    parseLocalDateTime(record.last_updated ?? record.received_at) ?? new Date();
-
-  await query(
-    `INSERT INTO device_logs (
-      device_id,
-      voltage_r, voltage_y, voltage_b,
-      current_r, current_y, current_b,
-      status, fault, last_updated
-    ) VALUES (
-      :device_id,
-      :voltage_r, :voltage_y, :voltage_b,
-      :current_r, :current_y, :current_b,
-      :status, :fault, :last_updated
-    )`,
-    {
-      device_id: record.deviceId,
-      voltage_r: record.voltage_r ?? 0,
-      voltage_y: record.voltage_y ?? 0,
-      voltage_b: record.voltage_b ?? 0,
-      current_r: record.current_r ?? 0,
-      current_y: record.current_y ?? 0,
-      current_b: record.current_b ?? 0,
-      status: record.status ?? 'offline',
-      fault: JSON.stringify(record.fault ?? []),
-      last_updated: formatLocalDateTime(lastUpdated),
-    },
-  );
-}
-
-async function persistCachedRecord(imei, cached) {
-  if (!cached?.data) {
-    return false;
-  }
-
-  const device = await getDeviceByHwid(imei);
-  if (!device) {
-    return false;
-  }
-
-  const telemetry = buildLiveTelemetryRecord(cached.data, imei, 'data');
-  if (!hasTelemetryMetrics(telemetry)) {
-    return false;
-  }
-
-  await insertDeviceLog({
-    deviceId: device.id,
-    last_updated: cached.last_updated,
-    ...telemetry,
-  });
-  return true;
-}
-
-async function scanAndPersistAllLiveKeys() {
+async function getSensorLiveData(sensorId) {
   const redis = await getRedis();
+  const raw = await redis.get(dlSensorLastKey(sensorId));
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+async function getRecentActivity(limit = 20) {
+  const redis = await getRedis();
+  const items = await redis.lRange(DL_ACTIVITY_KEY, 0, limit - 1);
+  return items.map(i => { try { return JSON.parse(i); } catch { return null; } }).filter(Boolean);
+}
+
+async function collectLiveReadingsForPersist() {
+  const redis = await getRedis();
+  const pattern = `${dlLiveKey('')}*`;
+
   let cursor = 0;
-  let saved = 0;
+  const result = [];
 
   do {
-    const reply = await redis.scan(cursor, {
-      MATCH: `${PHMC_LAST_UPDATED_PREFIX}*`,
-      COUNT: 100,
-    });
+    const reply = await redis.scan(cursor, { MATCH: pattern, COUNT: 100 });
     cursor = Number(reply.cursor);
-    const keys = reply.keys;
 
-    for (const key of keys) {
-      const imei = key.slice(PHMC_LAST_UPDATED_PREFIX.length);
+    for (const key of reply.keys) {
       const raw = await redis.get(key);
-      if (!raw) {
-        continue;
+      if (!raw) continue;
+      let snap;
+      try { snap = JSON.parse(raw); } catch { continue; }
+
+      const hwid = snap.hwid;
+      const payload = snap.data;
+      if (!payload?.sensors) continue;
+
+      const gateway = await getGatewayByHwid(hwid);
+      if (!gateway) continue;
+
+      const sensors = await listSensors({ gatewayDbId: gateway.id });
+      const sensorMap = {};
+      for (const s of sensors) {
+        if (s.key) {
+          sensorMap[s.key] = s;
+        }
+        sensorMap[String(s.slaveId)] = s;
       }
 
-      let cached;
-      try {
-        cached = JSON.parse(raw);
-      } catch {
-        continue;
-      }
-
-      const ok = await persistCachedRecord(imei, cached);
-      if (ok) {
-        saved += 1;
+      for (const [slaveIdStr, sData] of Object.entries(payload.sensors)) {
+        const sensor = sensorMap[slaveIdStr];
+        if (!sensor) continue;
+        result.push({
+          sensorId: sensor.id,
+          value: Number(sData.value ?? sData.v ?? 0),
+          unit: sData.unit ?? sensor.unit ?? '',
+          status: 'online',
+          rawPayload: sData,
+          recordedAt: snap.last_updated,
+        });
       }
     }
   } while (cursor !== 0);
 
-  return { saved };
-}
-
-async function persistCachedLiveDataToDatabase() {
-  return scanAndPersistAllLiveKeys();
+  return result;
 }
 
 module.exports = {
-  cacheDeviceMqttData,
-  getDeviceMqttData,
-  cacheMqttMessage,
-  setLiveData,
-  getLiveData,
-  insertDeviceLog,
-  persistCachedLiveDataToDatabase,
-  scanAndPersistAllLiveKeys,
-  formatLocalDateTime,
+  cacheLivePayload,
+  getGatewayLiveData,
+  getSensorLiveData,
+  getRecentActivity,
+  collectLiveReadingsForPersist,
 };

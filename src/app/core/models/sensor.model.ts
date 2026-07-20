@@ -16,6 +16,7 @@ export interface PinConfig {
 export interface Sensor {
   id: string;
   slaveId: number;
+  key: string;
   name: string;
   type: SensorType;
   unit?: string;
@@ -31,4 +32,8 @@ export interface Sensor {
   tankArea?: number;
   sensorOffset?: number;
   wifiStrength?: number;
+  gatewayName?: string;
+  percentage?: number;
+  calculatedVolume?: number;
+  formattedDisplayValue?: string;
 }
