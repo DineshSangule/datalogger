@@ -169,5 +169,9 @@ export class GatewayListComponent implements OnInit, OnDestroy {
     return `${Math.floor(s / 3600)}h ago`;
   }
 
+  trackByGw(index: number, item: Gateway): string {
+    return item.id;
+  }
+
   ngOnDestroy(): void { this.sub?.unsubscribe(); }
 }

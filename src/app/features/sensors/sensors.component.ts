@@ -4,6 +4,7 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } 
 import { Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SensorService } from '../../core/services/sensor.service';
+import { MqttService } from '../../core/services/mqtt.service';
 import { Sensor, SensorType, SensorStatus } from '../../core/models/sensor.model';
 import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -26,6 +27,7 @@ export class SensorsComponent implements OnInit, OnDestroy {
   private sub!: Subscription;
 
   sensorService = inject(SensorService);
+  mqttService = inject(MqttService);
   themeService = inject(ThemeService);
   toast = inject(ToastService);
   fb = inject(FormBuilder);
@@ -77,7 +79,7 @@ export class SensorsComponent implements OnInit, OnDestroy {
       status: ['online'],
       tankHeight: [2000],
       tankArea: [785400],
-      sensorOffset: [150],
+      sensorOffset: [0],
     });
   }
 
@@ -161,7 +163,7 @@ export class SensorsComponent implements OnInit, OnDestroy {
       key: sensor.key || '',
       tankHeight: sensor.tankHeight || 2000,
       tankArea: sensor.tankArea || 785400,
-      sensorOffset: sensor.sensorOffset || 150
+      sensorOffset: sensor.sensorOffset !== undefined ? sensor.sensorOffset : 0
     });
     this.sensorModal.set(true);
   }
@@ -237,14 +239,8 @@ export class SensorsComponent implements OnInit, OnDestroy {
 
   getPercentage(s: Sensor): number | null {
     if (!s || s.status === 'offline') return null;
-    if (s.percentage !== undefined) return s.percentage;
-
-    if (s.unit === '%') return Math.min(100, Math.max(0, Math.round(s.currentValue * 10) / 10));
-    if (s.maxValue && s.maxValue > (s.minValue || 0)) {
-      const pct = ((s.currentValue - (s.minValue || 0)) / (s.maxValue - (s.minValue || 0))) * 100;
-      return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
-    }
-    return null;
+    const pct = this.mqttService.calculatePercentage(s);
+    return pct !== undefined ? pct : null;
   }
 
   getFormattedValue(s: Sensor): string {
@@ -256,6 +252,10 @@ export class SensorsComponent implements OnInit, OnDestroy {
   countByStatus(status: 'all' | SensorStatus): number {
     if (status === 'all') return this.sensors().length;
     return this.sensors().filter(s => s.status === status).length;
+  }
+
+  trackBySensor(index: number, item: Sensor): string {
+    return item.id;
   }
 
   ngOnDestroy(): void {

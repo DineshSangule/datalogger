@@ -33,11 +33,14 @@
             </span>
             <span class="text-zinc-700">|</span>
             <span class="status-badge" [class]="'status-' + gateway()!.status">
-              <span class="w-1.5 h-1.5 rounded-full" [class.pulse]="gateway()!.status === 'online'" [ngClass]="{
+              <span class="w-1.5 h-1.5 rounded-full" [class.pulse]="gateway()!.status === 'online'"
+                [class.animate-ping]="gateway()!.status === 'loading' || gateway()!.status === 'connecting'" [ngClass]="{
                   'bg-leaf-500': gateway()!.status === 'online',
+                  'bg-amber-500': gateway()!.status === 'loading' || gateway()!.status === 'connecting',
                   'bg-rose-500': gateway()!.status === 'offline'
                 }"></span>
-              {{ gateway()!.status | titlecase }}
+              {{ gateway()!.status === 'loading' || gateway()!.status === 'connecting' ? 'Loading...' :
+              (gateway()!.status | titlecase) }}
             </span>
           </div>
         </div>
@@ -63,17 +66,6 @@
         class="sensor-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col gap-4 shadow-lg cursor-pointer transition border-t-4 hover:shadow-xl hover:border-zinc-300 dark:hover:border-zinc-700 hover:-translate-y-0.5 relative overflow-hidden"
         [style.border-top-color]="getSensorMeta(sensor.type).color" [class.opacity-60]="sensor.status === 'offline'"
         [style.animation-delay]="i * 80 + 'ms'" style="animation: fadeInUp 0.4s ease both">
-
-        <!-- Status warning indicator top-right -->
-        <div *ngIf="sensor.status === 'warning'"
-          class="absolute top-2.5 right-2.5 bg-amber-500 text-white p-1 rounded-full shadow animate-pulse z-10"
-          title="Status Warning!">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
-            </path>
-          </svg>
-        </div>
 
         <!-- Card Header -->
         <div class="flex items-start justify-between">
@@ -232,27 +224,31 @@
               }"></span>
             {{ sensor.status | titlecase }}
           </span>
-          <span class="flex items-center gap-1.5 text-xs font-bold font-mono"
-            title="Signal Strength: {{ sensor.wifiStrength || 85 }}%">
-            <svg class="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" fill="none" stroke="currentColor"
+          <div class="flex items-center gap-2" title="Signal Strength: {{ getSensorWifi(sensor) }}%">
+            <!-- Dynamic WiFi Arc Icon -->
+            <svg class="w-[22px] h-[22px] text-zinc-400 dark:text-zinc-500" fill="none" stroke="currentColor"
               stroke-width="2.2" viewBox="0 0 24 24">
-              <path [style.opacity]="(sensor.wifiStrength || 85) >= 80 ? '1' : '0.25'"
-                [style.stroke]="(sensor.wifiStrength || 85) >= 80 ? getWifiColor(sensor.wifiStrength || 85) : 'currentColor'"
+              <!-- Outer Arc (>= 80) -->
+              <path [style.opacity]="getSensorWifi(sensor) >= 80 ? '1' : '0.25'"
+                [style.stroke]="getSensorWifi(sensor) >= 80 ? getWifiColor(getSensorWifi(sensor)) : 'currentColor'"
                 d="M5 8a10 10 0 0114 0"></path>
-              <path [style.opacity]="(sensor.wifiStrength || 85) >= 55 ? '1' : '0.25'"
-                [style.stroke]="(sensor.wifiStrength || 85) >= 55 ? getWifiColor(sensor.wifiStrength || 85) : 'currentColor'"
+              <!-- Middle Arc (>= 55) -->
+              <path [style.opacity]="getSensorWifi(sensor) >= 55 ? '1' : '0.25'"
+                [style.stroke]="getSensorWifi(sensor) >= 55 ? getWifiColor(getSensorWifi(sensor)) : 'currentColor'"
                 d="M8 11a6 6 0 018 0"></path>
-              <path [style.opacity]="(sensor.wifiStrength || 85) >= 30 ? '1' : '0.25'"
-                [style.stroke]="(sensor.wifiStrength || 85) >= 30 ? getWifiColor(sensor.wifiStrength || 85) : 'currentColor'"
+              <!-- Inner Arc (>= 30) -->
+              <path [style.opacity]="getSensorWifi(sensor) >= 30 ? '1' : '0.25'"
+                [style.stroke]="getSensorWifi(sensor) >= 30 ? getWifiColor(getSensorWifi(sensor)) : 'currentColor'"
                 d="M11 14a2 2 0 012 0"></path>
-              <circle [style.opacity]="(sensor.wifiStrength || 85) >= 10 ? '1' : '0.25'"
-                [style.fill]="(sensor.wifiStrength || 85) >= 10 ? getWifiColor(sensor.wifiStrength || 85) : 'currentColor'"
+              <!-- Dot (>= 10) -->
+              <circle [style.opacity]="getSensorWifi(sensor) >= 10 ? '1' : '0.25'"
+                [style.fill]="getSensorWifi(sensor) >= 10 ? getWifiColor(getSensorWifi(sensor)) : 'currentColor'"
                 cx="12" cy="18" r="1"></circle>
             </svg>
-            <span [style.color]="getWifiColor(sensor.wifiStrength || 85)">
-              {{ sensor.wifiStrength || 85 }}%
+            <span [style.color]="getWifiColor(getSensorWifi(sensor))" class="text-xs font-bold font-mono">
+              {{ getSensorWifi(sensor) | number:'1.0-0' }}%
             </span>
-          </span>
+          </div>
         </div>
 
         <!-- Values Display -->
@@ -303,6 +299,26 @@
                     {{ (84632.1 + sensor.currentValue * 12.3) | number:'1.1-1' }}
                   </span>
                   <span class="text-zinc-550 dark:text-zinc-400 text-[9px] font-semibold uppercase">Liters</span>
+                </div>
+              </div>
+              <!-- Humidity Display (Direct MQTT raw value with droplet styling) -->
+              <div *ngSwitchCase="'humidity'" class="flex flex-col gap-2.5 w-full select-none">
+                <div class="flex items-baseline justify-between w-full">
+                  <div class="flex items-baseline gap-1">
+                    <span class="text-3xl font-extrabold font-mono text-blue-600 dark:text-blue-400">
+                      {{ sensor.currentValue | number:'1.1-1' }}
+                    </span>
+                    <span class="text-zinc-550 dark:text-zinc-400 text-xs font-semibold ml-1">{{ sensor.unit || '%RH'
+                      }}</span>
+                  </div>
+                  <span
+                    class="text-blue-600 dark:text-blue-400 font-mono font-bold text-xs bg-blue-500/10 dark:bg-blue-500/20 px-2.5 py-1 rounded-lg border border-blue-500/20">
+                    {{ sensor.currentValue | number:'1.1-1' }}% RH
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden mt-1">
+                  <div class="bg-blue-500 h-full rounded-full transition-all duration-500"
+                    [style.width.%]="sensor.currentValue"></div>
                 </div>
               </div>
               <!-- Ultrasonic display (Percent, Liters & raw distance) -->
@@ -695,18 +711,18 @@
         <div class="grid grid-cols-3 gap-3 border-t border-zinc-150 dark:border-zinc-800 pt-3"
           *ngIf="sensorForm.get('type')?.value === 'ultrasonic'">
           <div class="flex flex-col">
-            <label class="z-label text-[10px]" for="sensor-height">Tank Height (mm)</label>
-            <input id="sensor-height" type="number" formControlName="tankHeight" placeholder="2000"
+            <label class="z-label text-[10px]" for="sensor-height">Tank Height (cm)</label>
+            <input id="sensor-height" type="number" formControlName="tankHeight" placeholder="200"
               class="z-input h-8 text-xs" />
           </div>
           <div class="flex flex-col">
-            <label class="z-label text-[10px]" for="sensor-area">Area (mm²)</label>
-            <input id="sensor-area" type="number" formControlName="tankArea" placeholder="785400"
+            <label class="z-label text-[10px]" for="sensor-area">Tank Area (sq.m)</label>
+            <input id="sensor-area" type="number" formControlName="tankArea" placeholder="7.5"
               class="z-input h-8 text-xs" />
           </div>
           <div class="flex flex-col">
-            <label class="z-label text-[10px]" for="sensor-offset">Offset (mm)</label>
-            <input id="sensor-offset" type="number" formControlName="sensorOffset" placeholder="150"
+            <label class="z-label text-[10px]" for="sensor-offset">Offset (cm)</label>
+            <input id="sensor-offset" type="number" formControlName="sensorOffset" placeholder="15"
               class="z-input h-8 text-xs" />
           </div>
         </div>

@@ -1,4 +1,4 @@
-export type GatewayStatus = 'online' | 'offline';
+export type GatewayStatus = 'online' | 'offline' | 'loading' | 'connecting';
 
 export interface Gateway {
   id: string;

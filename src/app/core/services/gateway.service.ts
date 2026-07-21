@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { Gateway } from '../models/gateway.model';
+import { Gateway, GatewayStatus } from '../models/gateway.model';
 import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -66,14 +66,22 @@ export class GatewayService {
     return this.gateways$.value.find(g => g.id === id || g.imei === id);
   }
 
-  updateLocalStatus(id: string, status: 'online' | 'offline', wifiStrength?: number, lastDataTime = new Date()): void {
+  updateLocalStatus(id: string, status: GatewayStatus, wifiStrength?: number, lastDataTime = new Date()): void {
     const list = [...this.gateways$.value];
-    const idx = list.findIndex(g => g.id === id || g.imei === id);
+    const idx = list.findIndex(g => g.id === id || g.imei === id || (g.imei && id && g.imei.trim().toLowerCase() === id.trim().toLowerCase()));
     if (idx !== -1) {
+      const existing = list[idx];
+      const newWifi = wifiStrength !== undefined ? Number(wifiStrength) : existing.wifiStrength;
+
+      // Avoid triggering UI flicker if status and wifiStrength are unchanged
+      if (existing.status === status && existing.wifiStrength === newWifi) {
+        return;
+      }
+
       list[idx] = {
-        ...list[idx],
+        ...existing,
         status,
-        wifiStrength: wifiStrength !== undefined ? wifiStrength : list[idx].wifiStrength,
+        wifiStrength: newWifi,
         lastDataTime
       };
       this.gateways$.next(list);
@@ -119,7 +127,7 @@ export class GatewayService {
       id: g.id,
       name: g.name,
       area: g.area,
-      status: g.status === 'warning' ? 'online' : (g.status || 'offline'),
+      status: (g.status === 'online' ? 'online' : 'loading') as GatewayStatus,
       wifiStrength: Number(g.wifiStrength || 0),
       lastDataTime: g.lastDataTime ? new Date(g.lastDataTime) : new Date(),
       totalSensors: Number(g.totalSensors || 0),

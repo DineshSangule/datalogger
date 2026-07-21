@@ -36,4 +36,6 @@ export interface Sensor {
   percentage?: number;
   calculatedVolume?: number;
   formattedDisplayValue?: string;
+  energyData?: any;
+  flowData?: any;
 }

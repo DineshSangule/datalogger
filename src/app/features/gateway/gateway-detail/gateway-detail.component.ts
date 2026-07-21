@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { NgxEchartsModule } from 'ngx-echarts';
 import { GatewayService } from '../../../core/services/gateway.service';
 import { SensorService } from '../../../core/services/sensor.service';
+import { MqttService } from '../../../core/services/mqtt.service';
 import { Gateway } from '../../../core/models/gateway.model';
 import { Sensor, SensorType } from '../../../core/models/sensor.model';
 import { ToastService } from '../../../core/services/toast.service';
@@ -57,6 +58,7 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
   public router = inject(Router);
   private gatewayService = inject(GatewayService);
   private sensorService = inject(SensorService);
+  public mqttService = inject(MqttService);
   private fb = inject(FormBuilder);
   private toast = inject(ToastService);
   public themeService = inject(ThemeService);
@@ -101,7 +103,7 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
       status: ['online'],
       tankHeight: [2000],
       tankArea: [785400],
-      sensorOffset: [150],
+      sensorOffset: [0],
     });
   }
 
@@ -126,20 +128,11 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
   }
 
   getUltrasonicPercent(sensor: any): number {
-    const height = sensor.tankHeight || 2000;
-    const rawVal = sensor.currentValue || 0;
-    const rawMm = sensor.unit === 'cm' ? rawVal * 10 : rawVal;
-    const liquidHeightMm = Math.max(0, Math.min(height, height - rawMm));
-    return +(Math.min(100, Math.max(0, (liquidHeightMm / height) * 100))).toFixed(1);
+    return this.mqttService.calculatePercentage(sensor) ?? 0;
   }
 
   getUltrasonicLiters(sensor: any): number {
-    const height = sensor.tankHeight || 2000;
-    const area = sensor.tankArea || 785400;
-    const rawVal = sensor.currentValue || 0;
-    const rawMm = sensor.unit === 'cm' ? rawVal * 10 : rawVal;
-    const liquidHeightMm = Math.max(0, Math.min(height, height - rawMm));
-    return +((area * liquidHeightMm) / 1000000).toFixed(0);
+    return this.mqttService.calculateVolume(sensor);
   }
 
   getLineChart(sensor: Sensor): any {
@@ -223,6 +216,55 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
   }
 
   getEnergyTelemetry(sensor: Sensor) {
+    const ed = sensor.energyData;
+    if (ed) {
+      return {
+        gateway_id: this.gateway()?.id || 'gw-001',
+        gateway_name: this.gateway()?.name || 'Gateway Alpha',
+        gateway_status: this.gateway()?.status || 'online',
+        sensor_id: sensor.id,
+        sensor_name: sensor.name,
+
+        average_voltage: ed.VAVRG,
+        total_power: ed.KWTOTAL,
+        unit_1_energy: ed.KWH,
+        unit_2_energy: 0,
+        total_energy: ed.KWH,
+        reactive_power: 0,
+
+        phase_r_voltage: ed.VR,
+        phase_y_voltage: ed.VY,
+        phase_b_voltage: ed.VB,
+
+        phase_r_current: ed.IR,
+        phase_y_current: ed.IY,
+        phase_b_current: ed.IB,
+
+        average_power_factor: +((ed.PFR + ed.PFY + ed.PFB) / 3).toFixed(2),
+        phase_r_power_factor: ed.PFR,
+        phase_y_power_factor: ed.PFY,
+        phase_b_power_factor: ed.PFB,
+
+        phase_r_power: ed.KWR,
+        phase_y_power: ed.KWY,
+        phase_b_power: ed.KWB,
+        total_active_power: ed.KWTOTAL,
+
+        reactive_load: 0,
+
+        energy_day_1: 0,
+        energy_day_2: 0,
+        energy_day_3: 0,
+        energy_day_4: 0,
+        energy_day_5: 0,
+        energy_day_6: 0,
+        energy_day_7: 0,
+
+        last_updated: sensor.lastUpdated ? new Date(sensor.lastUpdated).toLocaleTimeString() : new Date().toLocaleTimeString(),
+        timestamp: sensor.lastUpdated ? new Date(sensor.lastUpdated).toISOString() : new Date().toISOString()
+      };
+    }
+
     const baseEnergy = sensor.currentValue;
     const basePower = 5.2 + Math.sin(Date.now() / 10000) * 2.5; // kW
     const avgVoltage = 228.4 + Math.cos(Date.now() / 8000) * 3;
@@ -454,7 +496,7 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
       unit: '°C',
       tankHeight: 2000,
       tankArea: 785400,
-      sensorOffset: 150
+      sensorOffset: 0
     });
     this.sensorModal.set(true);
   }
@@ -467,7 +509,7 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
       key: sensor.key || '',
       tankHeight: sensor.tankHeight || 2000,
       tankArea: sensor.tankArea || 785400,
-      sensorOffset: sensor.sensorOffset || 150
+      sensorOffset: sensor.sensorOffset !== undefined ? sensor.sensorOffset : 0
     });
     this.sensorModal.set(true);
   }
@@ -547,6 +589,10 @@ export class GatewayDetailComponent implements OnInit, OnDestroy {
     if (pct >= 70) return '#10b981';
     if (pct >= 40) return '#f59e0b';
     return '#f43f5e';
+  }
+
+  getSensorWifi(sensor: Sensor): number {
+    return sensor.wifiStrength ?? this.gateway()?.wifiStrength ?? 0;
   }
 
   trackBySensor(index: number, sensor: Sensor): string {

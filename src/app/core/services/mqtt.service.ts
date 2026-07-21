@@ -9,7 +9,7 @@ import { ToastService } from './toast.service';
 import { AuthService } from './auth.service';
 import type { Gateway } from '../models/gateway.model';
 
-export type GatewayMqttLinkStatus = 'waiting' | 'connecting' | 'online' | 'offline';
+export type GatewayMqttLinkStatus = 'waiting' | 'connecting' | 'loading' | 'online' | 'offline';
 
 export interface GatewayMqttLinkState {
   gatewayId: string;
@@ -31,7 +31,6 @@ export interface DeviceTelemetryState {
   s2?: number;
   s3?: number;
   time?: string;
-  flt?: string;
   vf1?: number;
   vf2?: number;
   vf3?: number;
@@ -42,10 +41,10 @@ export interface DeviceTelemetryState {
   [key: string]: any;
 }
 
-/** Telemetry is marked stale if no packet received within 45 seconds */
-export const TELEMETRY_STALE_MS = 45000;
-/** Check for stale telemetry every 5 seconds */
-export const STALE_CHECK_INTERVAL_MS = 5000;
+/** Telemetry is marked stale if no packet received within 30 seconds */
+export const TELEMETRY_STALE_MS = 30000;
+/** Check for stale telemetry every 2 seconds */
+export const STALE_CHECK_INTERVAL_MS = 2000;
 
 @Injectable({ providedIn: 'root' })
 export class MqttService {
@@ -69,6 +68,7 @@ export class MqttService {
   private readonly subscribedTopics = new Set<string>();
   private readonly hwidToGatewayId = new Map<string, string>();
   private readonly lastReceivedTime = new Map<string, number>();
+  private readonly gatewayStartTime = new Map<string, number>();
   private readonly connectedList: { [k: string]: any } = {};
 
   devicesState: { [gatewayId: string]: DeviceTelemetryState } = {};
@@ -282,10 +282,7 @@ export class MqttService {
   }
 
   get faultedDevices(): Gateway[] {
-    return (this._state.devices_list || []).filter((dev: any) => {
-      const deviceState = this.devicesState[dev.id];
-      return deviceState && deviceState.flt && deviceState.flt.length > 0;
-    });
+    return [];
   }
 
   add_conn(device: Gateway | any): void {
@@ -312,7 +309,6 @@ export class MqttService {
         id,
         hwid,
         connected: 0,
-        flt: '',
         v1: undefined, v2: 0, v3: 0,
         c1: 0, c2: 0, c3: 0,
         s1: undefined, s2: undefined, s3: undefined,
@@ -383,15 +379,20 @@ export class MqttService {
       this.setLinkStatus(gatewayId, 'offline');
     }, TELEMETRY_STALE_MS);
 
-    // Update Gateway model in memory (0 REST HTTP calls)
-    const wifiSig = payload.Signal !== undefined ? payload.Signal : payload.wifi;
+    // Extract real WiFi / Signal strength from payload (Signal, wifi, rssi, CSQ)
+    let wifiSig: number | undefined = undefined;
+    if (payload.Signal !== undefined) wifiSig = Number(payload.Signal);
+    else if (payload.wifi !== undefined) wifiSig = Number(payload.wifi);
+    else if (payload.rssi !== undefined) wifiSig = Number(payload.rssi);
+    else if (payload.CSQ !== undefined) wifiSig = Math.round((Number(payload.CSQ) / 31) * 100);
+    else if (payload.data && payload.data.Signal !== undefined) wifiSig = Number(payload.data.Signal);
+
+    // Update status to online specifically for THIS receiving gateway
     this.gatewayService.updateLocalStatus(gatewayId, 'online', wifiSig, new Date());
 
     // Process detailed telemetry into deviceState
     const devData = payload.devices && payload.devices[0] ? payload.devices[0] : payload;
-    const ai = devData.ai || payload.ai || [];
     const di = devData.di || payload.di || [];
-    const digitalOutputs = devData.do || payload.do || [];
 
     if (!this.devicesState[gatewayId]) {
       this.devicesState[gatewayId] = { id: gatewayId, hwid, connected: 1 };
@@ -405,6 +406,172 @@ export class MqttService {
     const sensors = this.sensorService.getSensorsByGatewaySync(gatewayId);
     if (sensors && sensors.length > 0) {
       sensors.forEach(sensor => {
+        // Special logic for CARD type sensor
+        if (sensor.type === 'card') {
+          let cardDataObj: any = undefined;
+          const targetSlaveId = Number(sensor.slaveId);
+
+          // Check inside payload.data first
+          if (payload.data && typeof payload.data === 'object') {
+            for (const sKey of Object.keys(payload.data)) {
+              if (Number(sKey.trim()) === targetSlaveId) {
+                cardDataObj = payload.data[sKey];
+                break;
+              }
+            }
+          }
+
+          // If not found in payload.data, check root payload keys
+          if (!cardDataObj && typeof payload === 'object') {
+            for (const sKey of Object.keys(payload)) {
+              if (Number(sKey.trim()) === targetSlaveId) {
+                cardDataObj = payload[sKey];
+                break;
+              }
+            }
+          }
+
+          if (cardDataObj && typeof cardDataObj === 'object') {
+            // Update the pins configuration
+            const currentPins = sensor.pins || [];
+            const updatedPins = [...currentPins];
+            
+            // Populate/update D1 to D13 pins
+            for (let i = 1; i <= 13; i++) {
+              const pinKey = `D${i}`;
+              if (cardDataObj[pinKey] !== undefined) {
+                const pinVal = Number(cardDataObj[pinKey]);
+                const pinIdx = updatedPins.findIndex(p => p.pin === pinKey);
+                if (pinIdx !== -1) {
+                  updatedPins[pinIdx] = { ...updatedPins[pinIdx], value: pinVal };
+                } else {
+                  updatedPins.push({ pin: pinKey, name: `Pin ${i}`, value: pinVal });
+                }
+              }
+            }
+
+            // Count active pins
+            const onCount = updatedPins.filter(p => p.value === 1).length;
+
+            // Update local value for CARD sensor
+            this.sensorService.updateLocalValue(sensor.id, onCount, 'online', new Date(), {
+              pins: updatedPins,
+              formattedDisplayValue: onCount.toString(),
+              wifiStrength: wifiSig
+            });
+          }
+          return;
+        }
+
+        // Special logic for ENERGY type sensor
+        if (sensor.type === 'energy') {
+          let energyDataObj: any = undefined;
+          const targetSlaveId = Number(sensor.slaveId);
+
+          // Check inside payload.data first
+          if (payload.data && typeof payload.data === 'object') {
+            for (const sKey of Object.keys(payload.data)) {
+              if (Number(sKey.trim()) === targetSlaveId) {
+                energyDataObj = payload.data[sKey];
+                break;
+              }
+            }
+          }
+
+          // If not found in payload.data, check root payload keys
+          if (!energyDataObj && typeof payload === 'object') {
+            for (const sKey of Object.keys(payload)) {
+              if (Number(sKey.trim()) === targetSlaveId) {
+                energyDataObj = payload[sKey];
+                break;
+              }
+            }
+          }
+
+          if (energyDataObj && typeof energyDataObj === 'object') {
+            // Calculate KWH
+            const kwhInt = energyDataObj['KWH-INT'] !== undefined ? Number(energyDataObj['KWH-INT']) : 0;
+            const kwhDec = energyDataObj['KWH-DEC'] !== undefined ? Number(energyDataObj['KWH-DEC']) : 0;
+            const kwh = +(kwhInt + kwhDec).toFixed(2);
+
+            // Populate normalized energyData structure
+            const energyData = {
+              VR: energyDataObj.VR !== undefined ? Number(energyDataObj.VR) : 0,
+              VY: energyDataObj.VY !== undefined ? Number(energyDataObj.VY) : 0,
+              VB: energyDataObj.VB !== undefined ? Number(energyDataObj.VB) : 0,
+              VAVRG: energyDataObj.VAVRG !== undefined ? Number(energyDataObj.VAVRG) : 0,
+              IR: energyDataObj.IR !== undefined ? Number(energyDataObj.IR) : 0,
+              IY: energyDataObj.IY !== undefined ? Number(energyDataObj.IY) : 0,
+              IB: energyDataObj.IB !== undefined ? Number(energyDataObj.IB) : 0,
+              PFR: energyDataObj['PF-R'] !== undefined ? Number(energyDataObj['PF-R']) : 0,
+              PFY: energyDataObj['PF-Y'] !== undefined ? Number(energyDataObj['PF-Y']) : 0,
+              PFB: energyDataObj['PF-B'] !== undefined ? Number(energyDataObj['PF-B']) : 0,
+              KWR: energyDataObj['KW-R'] !== undefined ? Number(energyDataObj['KW-R']) : 0,
+              KWY: energyDataObj['KW-Y'] !== undefined ? Number(energyDataObj['KW-Y']) : 0,
+              KWB: energyDataObj['KW-B'] !== undefined ? Number(energyDataObj['KW-B']) : 0,
+              KWTOTAL: energyDataObj['KW-TOTAL'] !== undefined ? Number(energyDataObj['KW-TOTAL']) : 0,
+              KWH: kwh
+            };
+
+            // Update local value for ENERGY sensor
+            this.sensorService.updateLocalValue(sensor.id, kwh, 'online', new Date(), {
+              energyData,
+              formattedDisplayValue: kwh.toFixed(2),
+              wifiStrength: wifiSig
+            });
+          }
+          return;
+        }
+
+        // Special logic for FLOW type sensor
+        if (sensor.type === 'flow') {
+          let flowDataObj: any = undefined;
+          const targetSlaveId = Number(sensor.slaveId);
+
+          // Check inside payload.data first
+          if (payload.data && typeof payload.data === 'object') {
+            for (const sKey of Object.keys(payload.data)) {
+              if (Number(sKey.trim()) === targetSlaveId) {
+                flowDataObj = payload.data[sKey];
+                break;
+              }
+            }
+          }
+
+          // If not found in payload.data, check root payload keys
+          if (!flowDataObj && typeof payload === 'object') {
+            for (const sKey of Object.keys(payload)) {
+              if (Number(sKey.trim()) === targetSlaveId) {
+                flowDataObj = payload[sKey];
+                break;
+              }
+            }
+          }
+
+          if (flowDataObj && typeof flowDataObj === 'object') {
+            // Calculate Flow and Total
+            const flowRate = ((flowDataObj['FR-1'] !== undefined ? Number(flowDataObj['FR-1']) : 0) + (flowDataObj['FR-2'] !== undefined ? Number(flowDataObj['FR-2']) : 0)) / 1000;
+            const totalFlow = (flowDataObj['T-1'] !== undefined ? Number(flowDataObj['T-1']) : 0) + (flowDataObj['T-2'] !== undefined ? Number(flowDataObj['T-2']) : 0);
+
+            const flowData = {
+              flowRate,
+              totalFlow,
+              rawFR1: flowDataObj['FR-1'] || 0,
+              rawFR2: flowDataObj['FR-2'] || 0,
+              rawT1: flowDataObj['T-1'] || 0,
+              rawT2: flowDataObj['T-2'] || 0
+            };
+
+            // Update local value for FLOW sensor
+            this.sensorService.updateLocalValue(sensor.id, flowRate, 'online', new Date(), {
+              flowData,
+              formattedDisplayValue: flowRate.toFixed(2),
+              wifiStrength: wifiSig
+            });
+          }
+          return;
+        }
+
         let rawVal: any = undefined;
         let matched = false;
 
@@ -433,17 +600,36 @@ export class MqttService {
           matched = true;
         }
 
-        // 3. Fallback to ai, di, do array keys
+        // 3. Robust case-insensitive / normalized key matching (e.g. "Flow", "PM2.5", "PM2_5", "TDS")
+        if (!matched && payload.data && typeof payload.data === 'object') {
+          const normSensorKey = sensor.key.toLowerCase().replace(/[^a-z0-9]/g, '');
+          for (const sKey of Object.keys(payload.data)) {
+            const slaveObj = payload.data[sKey];
+            if (slaveObj && typeof slaveObj === 'object') {
+              const matchedKey = Object.keys(slaveObj).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === normSensorKey);
+              if (matchedKey && slaveObj[matchedKey] !== undefined) {
+                rawVal = slaveObj[matchedKey];
+                matched = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (!matched && typeof payload === 'object') {
+          const normSensorKey = sensor.key.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const rootKey = Object.keys(payload).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === normSensorKey);
+          if (rootKey && payload[rootKey] !== undefined) {
+            rawVal = payload[rootKey];
+            matched = true;
+          }
+        }
+
+        // 4. Fallback to di array keys
         if (!matched) {
-          if (sensor.key.startsWith('ai') && ai.length > 0) {
-            const idx = parseInt(sensor.key.replace('ai', ''), 10) - 1;
-            if (!isNaN(idx) && ai[idx] !== undefined) { rawVal = ai[idx]; matched = true; }
-          } else if (sensor.key.startsWith('di') && di.length > 0) {
+          if (sensor.key.startsWith('di') && di.length > 0) {
             const idx = parseInt(sensor.key.replace('di', ''), 10) - 1;
             if (!isNaN(idx) && di[idx] !== undefined) { rawVal = di[idx]; matched = true; }
-          } else if (sensor.key.startsWith('do') && digitalOutputs.length > 0) {
-            const idx = parseInt(sensor.key.replace('do', ''), 10) - 1;
-            if (!isNaN(idx) && digitalOutputs[idx] !== undefined) { rawVal = digitalOutputs[idx]; matched = true; }
           }
         }
 
@@ -453,42 +639,40 @@ export class MqttService {
 
           const isNumeric = (typeof rawVal === 'number' && !isNaN(rawVal)) ||
             (typeof rawVal === 'string' && rawVal.trim() !== '' && !isNaN(numVal) &&
-             !['timeout', 'error', 'offline'].includes(rawVal.trim().toLowerCase()));
+              !['timeout', 'error', 'offline'].includes(rawVal.trim().toLowerCase()));
 
-          if (isNumeric) {
-            // Smart unit scaling (e.g. 1229 mm -> 122.9 cm for ultrasonic/water level)
-            const max = sensor.maxValue || 400;
-            if ((sensor.type === 'ultrasonic' || sensor.key?.startsWith('WL')) && max && numVal > max && numVal > 100 && max <= 500) {
-              numVal = numVal / 10;
-            }
+          if (isNumeric && numVal >= 0) {
+            const isTank = this.isTankOrUltrasonicSensor(sensor);
 
-            // Calculate percentage (%)
-            let percentage: number | undefined;
-            if (sensor.unit === '%') {
-              percentage = Math.min(100, Math.max(0, Math.round(numVal * 10) / 10));
-            } else if (sensor.type === 'ultrasonic' || sensor.key?.startsWith('WL') || max > 0) {
-              const range = max - (sensor.minValue || 0);
-              if (range > 0) {
-                const pct = ((numVal - (sensor.minValue || 0)) / range) * 100;
-                percentage = Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
-              }
-            }
+            // Calculate percentage (%) using central calculation method
+            const percentage = this.calculatePercentage({
+              currentValue: numVal,
+              minValue: sensor.minValue,
+              maxValue: sensor.maxValue,
+              unit: sensor.unit,
+              type: sensor.type,
+              key: sensor.key,
+              name: sensor.name,
+              tankHeight: sensor.tankHeight,
+              sensorOffset: sensor.sensorOffset
+            });
 
             // Calculate tank volume in Liters (L)
             let calculatedVolume: number | undefined;
-            if (percentage !== undefined && (sensor.type === 'ultrasonic' || sensor.key?.startsWith('WL') || sensor.tankArea)) {
-              const totalCap = sensor.tankArea ? (sensor.tankArea * (sensor.tankHeight || 2000)) / 1_000_000 : 5000;
+            if (percentage !== undefined && isTank) {
+              const totalCap = sensor.tankArea ? (sensor.tankArea * (sensor.tankHeight || 2000)) : 5000;
               calculatedVolume = Math.round((percentage / 100) * totalCap);
             }
 
             // Format display value
             const formattedDisplayValue = numVal.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 
-            // Update in-memory Sensor (0 database HTTP calls)
+            // Update in-memory Sensor with REAL WiFi signal
             this.sensorService.updateLocalValue(sensor.id, numVal, 'online', new Date(), {
               percentage,
               calculatedVolume,
-              formattedDisplayValue
+              formattedDisplayValue,
+              wifiStrength: wifiSig
             });
           } else {
             // String error / "timeout" / "offline" -> OFFLINE
@@ -529,9 +713,12 @@ export class MqttService {
   private checkStaleTelemetry(): void {
     const now = Date.now();
     for (const state of this.linkStates()) {
-      if (state.status === 'online') {
-        const lastAt = this.lastReceivedTime.get(state.gatewayId);
-        if (!lastAt || (now - lastAt > TELEMETRY_STALE_MS)) {
+      const lastAt = this.lastReceivedTime.get(state.gatewayId);
+      const startTime = this.gatewayStartTime.get(state.gatewayId) || now;
+
+      if (lastAt) {
+        // Data has arrived at least once -> Check 30 seconds since last packet
+        if (now - lastAt > TELEMETRY_STALE_MS) {
           this.setLinkStatus(state.gatewayId, 'offline');
           if (this.devicesState[state.gatewayId]) {
             this.devicesState[state.gatewayId].connected = 0;
@@ -544,6 +731,18 @@ export class MqttService {
               this.sensorService.updateLocalValue(sensor.id, sensor.currentValue, 'offline');
             }
           });
+        }
+      } else {
+        // No data received yet -> Wait FULL 30 seconds while showing 'loading'
+        if (now - startTime > TELEMETRY_STALE_MS) {
+          this.setLinkStatus(state.gatewayId, 'offline');
+          if (this.devicesState[state.gatewayId]) {
+            this.devicesState[state.gatewayId].connected = 0;
+          }
+          this.gatewayService.updateLocalStatus(state.gatewayId, 'offline');
+        } else {
+          this.setLinkStatus(state.gatewayId, 'loading');
+          this.gatewayService.updateLocalStatus(state.gatewayId, 'loading');
         }
       }
     }
@@ -588,7 +787,7 @@ export class MqttService {
           if (!err) {
             this.subscribedTopics.add(topic);
             if (parsed && parsed.channel === 'data') {
-              this.setLinkStatusForHwid(parsed.hwid, 'connecting');
+              this.setLinkStatusForHwid(parsed.hwid, 'loading');
             }
           }
         });
@@ -597,6 +796,7 @@ export class MqttService {
   }
 
   private syncLinkStates(gateways: Gateway[]): void {
+    const now = Date.now();
     const previous = new Map(this.linkStates().map(entry => [entry.gatewayId, entry]));
 
     const next: GatewayMqttLinkState[] = gateways.map(gw => {
@@ -605,20 +805,16 @@ export class MqttService {
         return { gatewayId: gw.id, hwid: '', status: 'waiting' };
       }
 
+      if (!this.gatewayStartTime.has(gw.id)) {
+        this.gatewayStartTime.set(gw.id, now);
+      }
+
       const existing = previous.get(gw.id);
-      if (gw.status === 'online') {
-        return { gatewayId: gw.id, hwid, status: 'online' };
-      }
-
-      if (gw.status === 'offline') {
-        return { gatewayId: gw.id, hwid, status: 'offline' };
-      }
-
-      if (existing && existing.hwid === hwid) {
+      if (existing) {
         return existing;
       }
 
-      return { gatewayId: gw.id, hwid, status: 'connecting' };
+      return { gatewayId: gw.id, hwid, status: 'loading' };
     });
 
     const unchanged =
@@ -658,18 +854,13 @@ export class MqttService {
     return prefix ? `${prefix}/${hwid}/config` : `${hwid}/config`;
   }
 
-  private commandTopicForHwid(hwid: string): string {
-    const prefix = environment.mqtt.topicPrefix;
-    return prefix ? `${prefix}/${hwid}/cmd` : `${hwid}/cmd`;
-  }
-
   private notifyTopicForHwid(hwid: string): string {
     const prefix = environment.mqtt.topicPrefix;
     return prefix ? `${prefix}/${hwid}/notify` : `${hwid}/notify`;
   }
 
-  private parseTopic(topic: string): { hwid: string; channel: 'data' | 'config' | 'notify' | 'cmd' } | null {
-    let match = topic.match(/^([^/]+)\/(data|config|notify|cmd)$/);
+  private parseTopic(topic: string): { hwid: string; channel: 'data' | 'config' | 'notify' } | null {
+    let match = topic.match(/^([^/]+)\/(data|config|notify)$/);
     if (match) {
       return { hwid: match[1], channel: match[2] as any };
     }
@@ -677,7 +868,7 @@ export class MqttService {
     const prefix = environment.mqtt.topicPrefix;
     if (prefix) {
       const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const pattern = new RegExp(`^${escaped}\/([^/]+)\/(data|config|notify|cmd)$`);
+      const pattern = new RegExp(`^${escaped}\/([^/]+)\/(data|config|notify)$`);
       match = topic.match(pattern);
       if (match) {
         return { hwid: match[1], channel: match[2] as any };
@@ -685,6 +876,183 @@ export class MqttService {
     }
 
     return null;
+  }
+
+  /**
+   * Helper to check if a sensor is a Tank / Ultrasonic sensor based on configured type.
+   * All parameters (tankHeight, tankArea, sensorOffset, min, max, unit) are read directly from sensor config.
+   */
+  isTankOrUltrasonicSensor(sensor: { type?: string }): boolean {
+    if (!sensor) return false;
+    return sensor.type === 'ultrasonic' || sensor.type === 'level';
+  }
+
+  /**
+   * Centralized method to calculate percentage (%) for any sensor object or raw telemetry values.
+   */
+  calculatePercentage(sensor: {
+    currentValue?: number;
+    minValue?: number;
+    maxValue?: number;
+    unit?: string;
+    type?: string;
+    key?: string;
+    name?: string;
+    tankHeight?: number;
+    sensorOffset?: number;
+    percentage?: number;
+  }): number | undefined {
+    if (!sensor) return undefined;
+
+    if (sensor.currentValue === null || sensor.currentValue === undefined) {
+      return 0;
+    }
+
+    const val = Number(sensor.currentValue);
+    if (isNaN(val)) return undefined;
+
+    const min = Number(sensor.minValue !== undefined ? sensor.minValue : 0);
+    const max = Number(sensor.maxValue !== undefined ? sensor.maxValue : 100);
+    const unitLower = String(sensor.unit || '').trim().toLowerCase();
+    const typeLower = String(sensor.type || '').trim().toLowerCase();
+
+    // ─── 1. ULTRASONIC & WATER TANK LEVEL SENSORS (% Tank Filled) ───
+    if (this.isTankOrUltrasonicSensor(sensor)) {
+      const measuredDistCm = val; // Direct raw value in cm
+
+      // Tank Height & Offset in cm directly from config
+      let totalHeightCm = 200; // default 200 cm
+      if (sensor.tankHeight && sensor.tankHeight > 0) {
+        totalHeightCm = sensor.tankHeight;
+      }
+
+      let offsetCm = 0;
+      if (sensor.sensorOffset && sensor.sensorOffset > 0) {
+        offsetCm = sensor.sensorOffset;
+      }
+
+      // Formula: (Total Height - (Sensor Reading - Sensor Offset)) / Total Height * 100
+      const actualDistFromTop = Math.max(0, measuredDistCm - offsetCm);
+      const liquidHeightCm = Math.max(0, totalHeightCm - actualDistFromTop);
+
+      if (totalHeightCm > 0) {
+        const pct = (liquidHeightCm / totalHeightCm) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+    }
+
+    // ─── 2. HUMIDITY SENSORS (Direct Raw Value) ───
+    if (typeLower === 'humidity' || unitLower === '%rh' || unitLower === 'rh') {
+      return Math.min(100, Math.max(0, Math.round(val * 10) / 10));
+    }
+
+    // ─── 3. FLOW METER SENSORS ───
+    if (typeLower === 'flow') {
+      if (max > min) {
+        3
+        const pct = ((val - min) / (max - min)) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+      return undefined;
+    }
+
+    // ─── 4. PM2.5 / PM2 AIR QUALITY SENSORS ───
+    if (typeLower === 'pm2.5' || typeLower === 'pm2_5' || typeLower === 'pm2' || unitLower.includes('µg')) {
+      if (max > min) {
+        const pct = ((val - min) / (max - min)) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+      return undefined;
+    }
+
+    // ─── 5. TDS WATER QUALITY SENSORS ───
+    if (typeLower === 'tds' || unitLower === 'ppm') {
+      if (max > min) {
+        const pct = ((val - min) / (max - min)) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+      return undefined;
+    }
+
+    // ─── 6. CO2 SENSORS ───
+    if (typeLower === 'co2') {
+      if (max > min) {
+        const pct = ((val - min) / (max - min)) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+      return undefined;
+    }
+
+    // ─── 7. LIGHT / LUX SENSORS ───
+    if (typeLower === 'light' || typeLower === 'lux' || unitLower === 'lux' || unitLower === 'lx') {
+      if (max > min) {
+        const pct = ((val - min) / (max - min)) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+      return undefined;
+    }
+
+    // ─── 8. TEMPERATURE SENSORS ───
+    if (typeLower === 'temperature' || unitLower.includes('°c') || unitLower.includes('°f')) {
+      if (max > min) {
+        const pct = ((val - min) / (max - min)) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+      return undefined;
+    }
+
+    // ─── 9. PRESSURE SENSORS ───
+    if (typeLower === 'pressure' || unitLower === 'bar' || unitLower === 'psi') {
+      if (max > min) {
+        const pct = ((val - min) / (max - min)) * 100;
+        return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+      }
+      return undefined;
+    }
+
+    // ─── 8. DIRECT PERCENTAGE (%) UNIT SENSORS ───
+    if (unitLower === '%') {
+      return Math.min(100, Math.max(0, Math.round(val * 10) / 10));
+    }
+
+    // ─── 9. GENERIC MIN/MAX RANGE SENSORS (FALLBACK) ───
+    if (max > min) {
+      const pct = ((val - min) / (max - min)) * 100;
+      return Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+    }
+
+    return undefined;
+  }
+
+  /**
+   * Centralized method to calculate Volume in Liters for ultrasonic / tank sensors.
+   */
+  calculateVolume(sensor: {
+    currentValue?: number;
+    minValue?: number;
+    maxValue?: number;
+    unit?: string;
+    type?: string;
+    key?: string;
+    tankHeight?: number;
+    tankArea?: number;
+    sensorOffset?: number;
+    calculatedVolume?: number;
+    percentage?: number;
+  }): number {
+    if (!sensor) return 0;
+    if (sensor.calculatedVolume !== undefined && sensor.calculatedVolume !== null) {
+      return sensor.calculatedVolume;
+    }
+
+    const pct = this.calculatePercentage(sensor) ?? 0;
+    const heightCm = sensor.tankHeight || 200;
+    const areaSqCm = sensor.tankArea || 7854;
+
+    // Capacity in Liters (Direct area * height)
+    const totalCapacityLiters = areaSqCm * heightCm;
+
+    return Math.round((pct / 100) * totalCapacityLiters);
   }
 
   disconnect(): void {

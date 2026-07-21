@@ -57,7 +57,7 @@
 
   <!-- Gateway Cards Grid -->
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" *ngIf="filtered().length > 0">
-    <div *ngFor="let gw of filtered(); let i = index"
+    <div *ngFor="let gw of filtered(); let i = index; trackBy: trackByGw"
       class="gateway-card bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col gap-4 relative shadow-lg cursor-pointer transition"
       [ngClass]="{
         'border-t-3 border-t-leaf-500': gw.status === 'online',
@@ -132,11 +132,13 @@
       <!-- Status badge row -->
       <div class="flex items-center justify-between border-t border-b border-zinc-200 dark:border-zinc-800/60 py-3">
         <span class="status-badge" [class]="'status-' + gw.status">
-          <span class="w-1.5 h-1.5 rounded-full" [class.pulse]="gw.status === 'online'" [ngClass]="{
+          <span class="w-1.5 h-1.5 rounded-full" [class.pulse]="gw.status === 'online'"
+            [class.animate-ping]="gw.status === 'loading' || gw.status === 'connecting'" [ngClass]="{
               'bg-leaf-500': gw.status === 'online',
+              'bg-amber-500': gw.status === 'loading' || gw.status === 'connecting',
               'bg-rose-500': gw.status === 'offline'
             }"></span>
-          {{ gw.status | titlecase }}
+          {{ gw.status === 'loading' || gw.status === 'connecting' ? 'Loading...' : (gw.status | titlecase) }}
         </span>
         <div class="flex items-center gap-2" title="Signal Strength: {{ gw.wifiStrength }}%">
           <!-- Dynamic WiFi Arc Icon -->

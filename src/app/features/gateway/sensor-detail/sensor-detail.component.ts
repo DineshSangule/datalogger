@@ -8,6 +8,7 @@ import { SensorService } from '../../../core/services/sensor.service';
 import { Gateway } from '../../../core/models/gateway.model';
 import { Sensor, SensorType, PinConfig, SensorReading } from '../../../core/models/sensor.model';
 import { ToastService } from '../../../core/services/toast.service';
+import { MqttService } from '../../../core/services/mqtt.service';
 import { ThemeService } from '../../../core/services/theme.service';
 import { FormsModule } from '@angular/forms';
 
@@ -63,6 +64,23 @@ interface EnergyTelemetry {
         <h1 class="text-lg font-black text-zinc-900 dark:text-white leading-tight">
           {{ sensor()!.name }} Diagnostics
         </h1>
+        
+        <!-- Dynamic Online/Offline Status Badge -->
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border select-none transition"
+          [ngClass]="{
+            'bg-emerald-500/10 text-emerald-500 border-emerald-500/20': sensor()!.status === 'online',
+            'bg-amber-500/10 text-amber-500 border-amber-550/20': sensor()!.status === 'warning',
+            'bg-rose-500/10 text-rose-500 border-rose-500/20': sensor()!.status === 'offline'
+          }">
+          <span class="w-1.5 h-1.5 rounded-full"
+            [ngClass]="{
+              'bg-emerald-500': sensor()!.status === 'online',
+              'bg-amber-500 animate-pulse': sensor()!.status === 'warning',
+              'bg-rose-500': sensor()!.status === 'offline'
+            }"></span>
+          {{ sensor()!.status }}
+        </span>
+
         <!-- Dashboard / Report Tab Switcher -->
         <div *ngIf="sensor()!.type === 'energy' || sensor()!.type === 'card' || sensor()!.type === 'flow' || sensor()!.type === 'ultrasonic'" class="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 ml-2 select-none">
           <button (click)="activeTab.set('dashboard')"
@@ -100,152 +118,310 @@ interface EnergyTelemetry {
     <!-- ─── CONDITION 1: ENERGY ANALYTICS ─── -->
     <ng-container *ngIf="sensor()!.type === 'energy' && getEnergyTelemetry(sensor()!) as t">
       
-      <!-- Left Column (4 cols) - Live Status, Metrics, Table -->
-      <div class="lg:col-span-4 flex flex-col gap-4 overflow-y-auto pr-1 h-full">
+      <!-- Offline Banner -->
+      <div class="col-span-12 flex flex-col items-center justify-center text-center p-12 border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/30 rounded-3xl gap-4 h-full min-h-[550px] w-full" *ngIf="sensor()!.status === 'offline'">
+        <div class="w-16 h-16 rounded-full flex items-center justify-center bg-zinc-500/10 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-400 shadow-inner animate-pulse">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+          </svg>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <h3 class="text-lg font-black text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">Device Offline</h3>
+          <p class="text-sm font-semibold text-zinc-550 dark:text-zinc-400">Please check device connection or power supply.</p>
+        </div>
+      </div>
+
+      <!-- Online Grid -->
+      <div class="col-span-12 flex flex-col gap-4 overflow-y-auto pr-1 h-full pb-6" *ngIf="sensor()!.status !== 'offline'">
         
-        <!-- Live Status Card (compact) -->
-        <div class="bg-gradient-to-tr from-cyan-500/[0.04] to-white dark:from-cyan-950/20 dark:to-zinc-900 border border-cyan-500/10 dark:border-cyan-500/10 rounded-xl p-4 shadow-sm relative overflow-hidden flex items-center justify-between shrink-0">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-lg flex items-center justify-center bg-cyan-500/10 text-cyan-500 shadow-inner">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <!-- Row 1: KPI Summary cards (4 columns) -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 shrink-0">
+          
+          <!-- KPI 1: Total Active Energy -->
+          <div class="relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/50 p-4 shadow-sm flex items-center justify-between">
+            <div class="flex flex-col gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-550 dark:text-zinc-400">Total Active Energy</span>
+              <span class="text-2xl font-black font-mono text-zinc-900 dark:text-zinc-100 leading-tight">
+                {{ t.total_energy | number:'1.2-2' }} <span class="text-xs font-semibold text-zinc-400">kWh</span>
+              </span>
+              <span class="text-[9px] text-zinc-400 font-mono mt-0.5">Slave ID: {{ sensor()!.slaveId }}</span>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-500 dark:text-zinc-400 shadow-inner">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
               </svg>
             </div>
-            <div class="flex flex-col">
-              <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Live Reading</span>
-              <span class="text-sm font-bold text-zinc-900 dark:text-white leading-tight">Energy Meter</span>
-              <span class="text-[10px] text-zinc-400 font-mono mt-0.5">Slave ID: {{ sensor()!.slaveId }}</span>
-            </div>
           </div>
-          <div class="text-right">
-            <div class="flex items-baseline gap-0.5 justify-end">
-              <span class="text-2xl font-black font-mono text-cyan-500 dark:text-cyan-400">{{ sensor()!.currentValue | number:'1.2-2' }}</span>
-              <span class="text-[9px] font-bold text-zinc-400 font-mono">kWh</span>
-            </div>
-            <div class="flex items-center gap-1 justify-end mt-0.5">
-              <span class="w-1.5 h-1.5 rounded-full" [ngClass]="{
-                  'bg-emerald-500': sensor()!.status === 'online',
-                  'bg-amber-500 animate-pulse': sensor()!.status === 'warning',
-                  'bg-rose-500': sensor()!.status === 'offline'
-                }"></span>
-              <span class="text-[9px] font-bold text-zinc-400 capitalize" [class.text-amber-500]="sensor()!.status === 'warning'">{{ sensor()!.status }}</span>
-            </div>
-          </div>
-        </div>
 
-        <!-- 2x2 Grid of metrics -->
-        <div class="grid grid-cols-2 gap-3 shrink-0">
-          <!-- Total Active Energy -->
-          <div class="card-energy border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 shadow-sm flex flex-col gap-0.5">
-            <span class="text-[10px] text-zinc-550 dark:text-zinc-400 font-medium">Total Active Energy</span>
-            <span class="text-lg font-bold font-mono text-cyan-500 dark:text-cyan-400">{{ t.total_energy | number:'1.1-1' }} <span class="text-[9px] font-medium text-zinc-455">kWh</span></span>
-            <div class="text-[9px] text-zinc-500 mt-1 flex justify-between border-t border-zinc-100 dark:border-zinc-850 pt-1">
-              <span>U1: {{ t.unit_1_energy }}</span>
-              <span>U2: {{ t.unit_2_energy }}</span>
+          <!-- KPI 2: Active Power -->
+          <div class="relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/50 p-4 shadow-sm flex items-center justify-between">
+            <div class="flex flex-col gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-550 dark:text-zinc-400">Total Active Power</span>
+              <span class="text-2xl font-black font-mono text-zinc-900 dark:text-zinc-100 leading-tight">
+                {{ t.total_active_power | number:'1.2-2' }} <span class="text-xs font-semibold text-zinc-400">kW</span>
+              </span>
+              <span class="text-[9px] text-zinc-400 font-mono mt-0.5">Reactive: {{ t.reactive_power }} kVAR</span>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-500 dark:text-zinc-400 shadow-inner">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2m0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+              </svg>
             </div>
           </div>
 
-          <!-- Active Power -->
-          <div class="card-power border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 shadow-sm flex flex-col gap-0.5">
-            <span class="text-[10px] text-zinc-550 dark:text-zinc-400 font-medium">Active Power</span>
-            <span class="text-lg font-bold font-mono text-emerald-650 dark:text-emerald-400">{{ t.total_active_power | number:'1.2-2' }} <span class="text-[9px] font-medium text-zinc-455">kW</span></span>
-            <div class="text-[9px] text-zinc-500 mt-1 flex justify-between border-t border-zinc-100 dark:border-zinc-850 pt-1">
-              <span>Reactive: {{ t.reactive_power }} kVAR</span>
+          <!-- KPI 3: Avg Power Factor -->
+          <div class="relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/50 p-4 shadow-sm flex items-center justify-between">
+            <div class="flex flex-col gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-550 dark:text-zinc-400">Avg Power Factor</span>
+              <span class="text-2xl font-black font-mono text-zinc-900 dark:text-zinc-100 leading-tight">
+                {{ t.average_power_factor | number:'1.2-2' }}
+              </span>
+              <span class="text-[9px] text-zinc-400 font-mono mt-0.5">Load: {{ t.reactive_load }} kVAR</span>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-500 dark:text-zinc-400 shadow-inner">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+              </svg>
             </div>
           </div>
 
-          <!-- Avg Power Factor -->
-          <div class="card-pf border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 shadow-sm flex flex-col gap-0.5">
-            <span class="text-[10px] text-zinc-550 dark:text-zinc-400 font-medium">Avg Power Factor</span>
-            <span class="text-lg font-bold font-mono text-amber-600 dark:text-amber-500">{{ t.average_power_factor | number:'1.2-2' }}</span>
-            <div class="text-[9px] text-zinc-500 mt-1 flex justify-between border-t border-zinc-100 dark:border-zinc-850 pt-1">
-              <span>Load: {{ t.reactive_load }} kVAR</span>
+          <!-- KPI 4: Average Voltage -->
+          <div class="relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/50 p-4 shadow-sm flex items-center justify-between">
+            <div class="flex flex-col gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-550 dark:text-zinc-400">Average Voltage</span>
+              <span class="text-2xl font-black font-mono text-zinc-900 dark:text-zinc-100 leading-tight">
+                {{ t.average_voltage | number:'1.1-1' }} <span class="text-xs font-semibold text-zinc-400">V</span>
+              </span>
+              <span class="text-[9px] text-zinc-400 font-mono mt-0.5">Updated: {{ t.last_updated }}</span>
             </div>
-          </div>
-
-          <!-- Average Voltage -->
-          <div class="card-voltage border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 shadow-sm flex flex-col gap-0.5">
-            <span class="text-[10px] text-zinc-550 dark:text-zinc-400 font-medium">Average Voltage</span>
-            <span class="text-lg font-bold font-mono text-blue-650 dark:text-blue-400">{{ t.average_voltage | number:'1.1-1' }} <span class="text-[9px] font-medium text-zinc-455">V</span></span>
-            <div class="text-[9px] text-zinc-500 mt-1 flex justify-between border-t border-zinc-100 dark:border-zinc-850 pt-1">
-              <span>Updated: {{ t.last_updated }}</span>
+            <div class="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-500 dark:text-zinc-400 shadow-inner">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
             </div>
           </div>
         </div>
 
-        <!-- Three-Phase diagnostics table (very compact) -->
-        <div class="flex flex-col gap-1.5 shrink-0">
-          <span class="text-xs font-bold text-zinc-800 dark:text-zinc-300 uppercase tracking-wider">Three-Phase Diagnostics</span>
-          <div class="z-table-container border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-sm bg-white dark:bg-zinc-900">
-            <table class="z-table text-[11px] leading-tight">
-              <thead>
-                <tr>
-                  <th class="py-1.5 px-2">Phase</th>
-                  <th class="py-1.5 px-2">Volts (V)</th>
-                  <th class="py-1.5 px-2">Amps (A)</th>
-                  <th class="py-1.5 px-2">Power (kW)</th>
-                  <th class="py-1.5 px-2">PF</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-850">
-                  <td class="py-1.5 px-2"><span class="flex items-center gap-1 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>Phase R</span></td>
-                  <td class="py-1.5 px-2 font-mono font-bold text-zinc-900 dark:text-zinc-200">{{ t.phase_r_voltage }} V</td>
-                  <td class="py-1.5 px-2 font-mono">{{ t.phase_r_current }} A</td>
-                  <td class="py-1.5 px-2 font-mono">{{ t.phase_r_power }} kW</td>
-                  <td class="py-1.5 px-2 font-mono font-semibold">{{ t.phase_r_power_factor }}</td>
-                </tr>
-                <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-850">
-                  <td class="py-1.5 px-2"><span class="flex items-center gap-1 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-yellow-500"></span>Phase Y</span></td>
-                  <td class="py-1.5 px-2 font-mono font-bold text-zinc-900 dark:text-zinc-200">{{ t.phase_y_voltage }} V</td>
-                  <td class="py-1.5 px-2 font-mono">{{ t.phase_y_current }} A</td>
-                  <td class="py-1.5 px-2 font-mono">{{ t.phase_y_power }} kW</td>
-                  <td class="py-1.5 px-2 font-mono font-semibold">{{ t.phase_y_power_factor }}</td>
-                </tr>
-                <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-850">
-                  <td class="py-1.5 px-2"><span class="flex items-center gap-1 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-blue-650"></span>Phase B</span></td>
-                  <td class="py-1.5 px-2 font-mono font-bold text-zinc-900 dark:text-zinc-200">{{ t.phase_b_voltage }} V</td>
-                  <td class="py-1.5 px-2 font-mono">{{ t.phase_b_current }} A</td>
-                  <td class="py-1.5 px-2 font-mono">{{ t.phase_b_power }} kW</td>
-                  <td class="py-1.5 px-2 font-mono font-semibold">{{ t.phase_b_power_factor }}</td>
-                </tr>
-              </tbody>
-            </table>
+        <!-- Row 2: 3-Phase Detailed Cards (3 columns) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0">
+          
+          <!-- Phase R Card -->
+          <div class="relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/30 p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-rose-500 shadow-sm shadow-rose-500/50"></span>
+                <span class="text-xs font-bold uppercase text-zinc-800 dark:text-zinc-250 tracking-wider">Phase R (Red)</span>
+              </div>
+              <span class="text-[9px] font-bold text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-full uppercase">Line 1</span>
+            </div>
+            
+            <div class="flex flex-col gap-3.5">
+              <!-- Voltage -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Voltage</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_r_voltage | number:'1.1-1' }} <span class="text-[9px] font-semibold text-zinc-400">V</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-rose-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_r_voltage / 300) * 100"></div>
+                </div>
+              </div>
+
+              <!-- Current -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Current</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_r_current | number:'1.2-2' }} <span class="text-[9px] font-semibold text-zinc-400">A</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-rose-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_r_current / 15) * 100"></div>
+                </div>
+              </div>
+
+              <!-- Power -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Power</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_r_power | number:'1.2-2' }} <span class="text-[9px] font-semibold text-zinc-400">kW</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-rose-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_r_power / 5) * 100"></div>
+                </div>
+              </div>
+
+              <!-- PF -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Power Factor</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_r_power_factor | number:'1.2-2' }}
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-rose-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_r_power_factor < 0 ? -t.phase_r_power_factor : t.phase_r_power_factor) * 100"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Phase Y Card -->
+          <div class="relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/30 p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-amber-500 shadow-sm shadow-amber-500/50"></span>
+                <span class="text-xs font-bold uppercase text-zinc-800 dark:text-zinc-250 tracking-wider">Phase Y (Yellow)</span>
+              </div>
+              <span class="text-[9px] font-bold text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-full uppercase">Line 2</span>
+            </div>
+            
+            <div class="flex flex-col gap-3.5">
+              <!-- Voltage -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Voltage</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_y_voltage | number:'1.1-1' }} <span class="text-[9px] font-semibold text-zinc-400">V</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-amber-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_y_voltage / 300) * 100"></div>
+                </div>
+              </div>
+
+              <!-- Current -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Current</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_y_current | number:'1.2-2' }} <span class="text-[9px] font-semibold text-zinc-400">A</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-amber-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_y_current / 15) * 100"></div>
+                </div>
+              </div>
+
+              <!-- Power -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Power</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_y_power | number:'1.2-2' }} <span class="text-[9px] font-semibold text-zinc-400">kW</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-amber-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_y_power / 5) * 100"></div>
+                </div>
+              </div>
+
+              <!-- PF -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Power Factor</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_y_power_factor | number:'1.2-2' }}
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-amber-500 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_y_power_factor < 0 ? -t.phase_y_power_factor : t.phase_y_power_factor) * 100"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Phase B Card -->
+          <div class="relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800/25 bg-white dark:bg-zinc-900/30 p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800/60 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-blue-550 shadow-sm shadow-blue-555/50"></span>
+                <span class="text-xs font-bold uppercase text-zinc-800 dark:text-zinc-250 tracking-wider">Phase B (Blue)</span>
+              </div>
+              <span class="text-[9px] font-bold text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-full uppercase">Line 3</span>
+            </div>
+            
+            <div class="flex flex-col gap-3.5">
+              <!-- Voltage -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Voltage</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_b_voltage | number:'1.1-1' }} <span class="text-[9px] font-semibold text-zinc-400">V</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-blue-600 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_b_voltage / 300) * 100"></div>
+                </div>
+              </div>
+
+              <!-- Current -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Current</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_b_current | number:'1.2-2' }} <span class="text-[9px] font-semibold text-zinc-400">A</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-blue-600 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_b_current / 15) * 100"></div>
+                </div>
+              </div>
+
+              <!-- Power -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Power</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_b_power | number:'1.2-2' }} <span class="text-[9px] font-semibold text-zinc-400">kW</span>
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-blue-600 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_b_power / 5) * 100"></div>
+                </div>
+              </div>
+
+              <!-- PF -->
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                  <span class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Power Factor</span>
+                  <span class="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-200">
+                    {{ t.phase_b_power_factor | number:'1.2-2' }}
+                  </span>
+                </div>
+                <div class="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-blue-600 h-full rounded-full transition-all duration-500" [style.width.%]="(t.phase_b_power_factor < 0 ? -t.phase_b_power_factor : t.phase_b_power_factor) * 100"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-      </div>
-
-      <!-- Right Column (8 cols) - 2x2 Charts Grid -->
-      <div class="lg:col-span-8 flex flex-col gap-3 h-full overflow-y-auto pr-1">
-        <!-- 2x2 charts grid container -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- Left Chart: Three-Phase Voltage -->
-          <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 flex flex-col gap-1.5 shadow-sm">
-            <span class="text-xs font-bold text-zinc-850 dark:text-zinc-300">Three-Phase Voltage (V)</span>
-            <div class="h-44 w-full overflow-hidden">
+        <!-- Row 3: Cohesive Charts Dashboard (2 columns) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 shrink-0">
+          
+          <!-- Unified Line/Area Chart for Voltage & Current Trends -->
+          <div class="lg:col-span-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-850 pb-2">
+              <span class="text-xs font-bold text-zinc-850 dark:text-zinc-250 uppercase tracking-wider">3-Phase Voltage Trends (V)</span>
+              <span class="text-[9px] font-bold text-zinc-400 uppercase">Real-Time data</span>
+            </div>
+            <div class="h-60 w-full overflow-hidden">
               <div echarts [options]="getEnergyVoltageChart(sensor()!)" class="h-full w-full"></div>
             </div>
           </div>
-          <!-- Right Chart: Three-Phase Current -->
-          <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 flex flex-col gap-1.5 shadow-sm">
-            <span class="text-xs font-bold text-zinc-850 dark:text-zinc-300">Three-Phase Current (A)</span>
-            <div class="h-44 w-full overflow-hidden">
-              <div echarts [options]="getEnergyCurrentChart(sensor()!)" class="h-full w-full"></div>
-            </div>
-          </div>
 
-          <!-- Left Chart Row 2: Power Factors -->
-          <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 flex flex-col gap-1.5 shadow-sm">
-            <span class="text-xs font-bold text-zinc-850 dark:text-zinc-300">Power Factor Comparison (PF)</span>
-            <div class="h-44 w-full overflow-hidden">
-              <div echarts [options]="getEnergyPFChart(sensor()!)" class="h-full w-full"></div>
+          <!-- Active Power Load Pie/Doughnut Chart -->
+          <div class="lg:col-span-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-850 pb-2">
+              <span class="text-xs font-bold text-zinc-850 dark:text-zinc-250 uppercase tracking-wider">Active Power Distribution</span>
+              <span class="text-[9px] font-bold text-zinc-400 uppercase">kW Load</span>
             </div>
-          </div>
-          <!-- Right Chart Row 2: Active Power Pie -->
-          <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 flex flex-col gap-1.5 shadow-sm">
-            <span class="text-xs font-bold text-zinc-850 dark:text-zinc-300">Active Power Distribution (kW)</span>
-            <div class="h-44 w-full overflow-hidden">
+            <div class="h-60 w-full overflow-hidden">
               <div echarts [options]="getEnergyPowerPieChart(sensor()!)" class="h-full w-full"></div>
             </div>
           </div>
@@ -394,25 +570,31 @@ interface EnergyTelemetry {
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 pb-4 pt-1">
             <div *ngFor="let pin of sensor()!.pins; let idx = index" 
               class="relative overflow-hidden rounded-2xl border p-4 transition-all duration-300 flex flex-col justify-between min-h-[120px] group shadow-sm hover:shadow-md"
-              [ngClass]="pin.value === 1 
-                ? 'bg-gradient-to-b from-emerald-500/[0.04] to-emerald-500/[0.005] border-emerald-500/25 shadow-emerald-500/[0.01]' 
-                : 'bg-gradient-to-b from-rose-500/[0.04] to-rose-500/[0.005] border-rose-500/25 shadow-rose-500/[0.01]'">
+              [ngClass]="sensor()!.status === 'offline' 
+                ? 'bg-gradient-to-b from-zinc-500/[0.04] to-zinc-500/[0.005] border-zinc-200 dark:border-zinc-800 shadow-sm'
+                : (pin.value === 1 
+                  ? 'bg-gradient-to-b from-emerald-500/[0.04] to-emerald-500/[0.005] border-emerald-500/25 shadow-emerald-500/[0.01]' 
+                  : 'bg-gradient-to-b from-rose-500/[0.04] to-rose-500/[0.005] border-rose-500/25 shadow-rose-500/[0.01]')">
               
               <!-- Card Header -->
               <div class="flex items-center justify-between">
                 <!-- Pin Identifier Badge -->
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono tracking-wider transition"
-                  [ngClass]="pin.value === 1 
-                    ? 'bg-emerald-500/10 text-emerald-650 dark:text-emerald-400' 
-                    : 'bg-rose-500/10 text-rose-650 dark:text-rose-400'">
+                  [ngClass]="sensor()!.status === 'offline'
+                    ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
+                    : (pin.value === 1 
+                      ? 'bg-emerald-500/10 text-emerald-650 dark:text-emerald-400' 
+                      : 'bg-rose-500/10 text-rose-650 dark:text-rose-400')">
                   {{ pin.pin }}
                 </span>
 
                 <!-- Relay Status Light Dot -->
                 <span class="flex h-2 w-2 relative">
-                  <span *ngIf="pin.value === 1" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span *ngIf="sensor()!.status !== 'offline' && pin.value === 1" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span class="relative inline-flex rounded-full h-2 w-2 transition-colors duration-300"
-                    [ngClass]="pin.value === 1 ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                    [ngClass]="sensor()!.status === 'offline' 
+                      ? 'bg-zinc-400' 
+                      : (pin.value === 1 ? 'bg-emerald-500' : 'bg-rose-500')"></span>
                 </span>
               </div>
 
@@ -448,10 +630,12 @@ interface EnergyTelemetry {
                 
                 <!-- Status Badge -->
                 <span class="inline-flex items-center h-5 px-2 rounded-full text-[9px] font-black uppercase tracking-wider border"
-                  [ngClass]="pin.value === 1 
-                    ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' 
-                    : 'bg-rose-500/10 text-rose-500 border-rose-500/20'">
-                  {{ pin.value === 1 ? 'ON' : 'OFF' }}
+                  [ngClass]="sensor()!.status === 'offline'
+                    ? 'bg-zinc-500/10 text-zinc-500 border-zinc-500/25'
+                    : (pin.value === 1 
+                      ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' 
+                      : 'bg-rose-500/10 text-rose-500 border-rose-500/20')">
+                  {{ sensor()!.status === 'offline' ? 'OFFLINE' : (pin.value === 1 ? 'ON' : 'OFF') }}
                 </span>
               </div>
             </div>
@@ -469,7 +653,7 @@ interface EnergyTelemetry {
       <div class="lg:col-span-4 flex flex-col gap-4 overflow-y-auto pr-1 h-full select-none animate-fadeIn">
         
         <!-- SCADA Industrial Tank Display Card -->
-        <div *ngIf="tankParams as tp" class="w-full lg:w-[320px] shrink-0 flex flex-col">
+        <div *ngIf="tankParams as tp" class="w-full shrink-0 flex flex-col">
           <div *ngIf="getTankSetpoints() as sp" class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 shadow-sm flex flex-col items-center gap-4 shrink-0 relative overflow-hidden w-full">
             <div class="absolute top-3 left-3 flex items-center gap-1.5 text-[9px] font-bold text-zinc-550 dark:text-zinc-400 uppercase select-none">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -617,12 +801,12 @@ interface EnergyTelemetry {
                   <text x="22" y="205" text-anchor="end">25%</text>
                   <text x="22" y="248" text-anchor="end">0%</text>
                   
-                  <!-- Right ruler height in cm (dynamic matching tank params) -->
-                  <text x="178" y="62" text-anchor="start">{{ (tp.height / 10) | number:'1.0-0' }} cm</text>
-                  <text x="178" y="110" text-anchor="start">{{ (tp.height * 0.75 / 10) | number:'1.0-0' }} cm</text>
-                  <text x="178" y="157" text-anchor="start">{{ (tp.height * 0.5 / 10) | number:'1.0-0' }} cm</text>
-                  <text x="178" y="205" text-anchor="start">{{ (tp.height * 0.25 / 10) | number:'1.0-0' }} cm</text>
-                  <text x="178" y="248" text-anchor="start">0 cm</text>
+                  <!-- Right ruler height (dynamic matching tank params) -->
+                  <text x="178" y="62" text-anchor="start">{{ tp.heightCm | number:'1.0-0' }}</text>
+                  <text x="178" y="110" text-anchor="start">{{ (tp.heightCm * 0.75) | number:'1.0-0' }}</text>
+                  <text x="178" y="157" text-anchor="start">{{ (tp.heightCm * 0.5) | number:'1.0-0' }}</text>
+                  <text x="178" y="205" text-anchor="start">{{ (tp.heightCm * 0.25) | number:'1.0-0' }}</text>
+                  <text x="178" y="248" text-anchor="start">0</text>
                 </g>
 
                 <!-- Ruler tick markers lines -->
@@ -683,7 +867,7 @@ interface EnergyTelemetry {
               <!-- Dead zone display box at the very top -->
               <div class="absolute top-7 left-3 flex flex-col bg-zinc-900/50 backdrop-blur rounded px-1.5 py-0.5 border border-white/5 select-none pointer-events-none">
                 <span class="text-[6px] font-extrabold text-zinc-400 uppercase tracking-widest leading-none">Sensor Offset</span>
-                <span class="text-[8px] font-bold font-mono text-zinc-200 mt-0.5 leading-none">{{ tp.offset }} mm</span>
+                <span class="text-[8px] font-bold font-mono text-zinc-200 mt-0.5 leading-none">{{ tp.offsetCm }} cm</span>
               </div>
               
               <!-- Real-time volume tag overlay at bottom center -->
@@ -711,7 +895,7 @@ interface EnergyTelemetry {
         <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-sm shrink-0 flex flex-col gap-3">
           <div class="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-850 pb-2">
             <span class="text-xs font-bold text-zinc-850 dark:text-zinc-300 uppercase tracking-wider">Calibration Panel</span>
-            <button (click)="isEditingConfig.set(!isEditingConfig())" 
+            <button (click)="toggleEditConfig()" 
               class="text-[10px] font-bold text-brand-500 hover:text-brand-650 cursor-pointer transition">
               {{ isEditingConfig() ? 'Cancel' : 'Edit parameters' }}
             </button>
@@ -721,32 +905,32 @@ interface EnergyTelemetry {
           <div class="flex flex-col gap-3.5" *ngIf="!isEditingConfig()">
             <div class="flex items-center justify-between text-xs border-b border-zinc-50 dark:border-zinc-850/50 pb-1.5">
               <span class="text-zinc-550 dark:text-zinc-400 font-medium">Tank Height:</span>
-              <span class="font-bold font-mono text-zinc-800 dark:text-zinc-250">{{ tp.height }} mm</span>
+              <span class="font-bold font-mono text-zinc-800 dark:text-zinc-250">{{ tp.heightCm }} cm</span>
             </div>
             <div class="flex items-center justify-between text-xs border-b border-zinc-50 dark:border-zinc-850/50 pb-1.5">
               <span class="text-zinc-550 dark:text-zinc-400 font-medium">Tank Cross Area:</span>
-              <span class="font-bold font-mono text-zinc-800 dark:text-zinc-250">{{ tp.area }} mm²</span>
+              <span class="font-bold font-mono text-zinc-800 dark:text-zinc-250">{{ tp.areaSqCm }} sq.m</span>
             </div>
             <div class="flex items-center justify-between text-xs pb-0.5">
               <span class="text-zinc-550 dark:text-zinc-400 font-medium">Sensor Offset (Deadband):</span>
-              <span class="font-bold font-mono text-zinc-800 dark:text-zinc-250">{{ tp.offset }} mm</span>
+              <span class="font-bold font-mono text-zinc-800 dark:text-zinc-250">{{ tp.offsetCm }} cm</span>
             </div>
           </div>
 
           <!-- Editing Fields -->
           <div class="flex flex-col gap-3" *ngIf="isEditingConfig()">
             <div class="flex flex-col gap-1">
-              <span class="text-[9px] font-bold uppercase text-zinc-450">Tank Height (mm)</span>
+              <span class="text-[9px] font-bold uppercase text-zinc-455">Tank Height (cm)</span>
               <input type="number" class="z-input h-8 px-2 text-xs font-bold font-mono bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition"
                 [ngModel]="tankHeightVal()" (ngModelChange)="tankHeightVal.set($event)" />
             </div>
             <div class="flex flex-col gap-1">
-              <span class="text-[9px] font-bold uppercase text-zinc-450">Cross-Sectional Area (mm²)</span>
+              <span class="text-[9px] font-bold uppercase text-zinc-455">Tank Area (sq.m)</span>
               <input type="number" class="z-input h-8 px-2 text-xs font-bold font-mono bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition"
                 [ngModel]="tankAreaVal()" (ngModelChange)="tankAreaVal.set($event)" />
             </div>
             <div class="flex flex-col gap-1">
-              <span class="text-[9px] font-bold uppercase text-zinc-450">Sensor Mounting Offset (mm)</span>
+              <span class="text-[9px] font-bold uppercase text-zinc-450">Sensor Mounting Offset (cm)</span>
               <input type="number" class="z-input h-8 px-2 text-xs font-bold font-mono bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition"
                 [ngModel]="sensorOffsetVal()" (ngModelChange)="sensorOffsetVal.set($event)" />
             </div>
@@ -862,10 +1046,23 @@ interface EnergyTelemetry {
           </div>
           <div class="text-right">
             <div class="flex items-baseline gap-0.5 justify-end">
-              <span class="text-2xl font-black font-mono" [style.color]="getSensorMeta(sensor()!.type).color">
-                {{ sensor()!.currentValue | number:'1.1-2' }}
-              </span>
-              <span class="text-[9px] font-bold text-zinc-500 font-mono">{{ sensor()!.unit }}</span>
+              <ng-container *ngIf="sensor()!.status === 'offline'">
+                <span class="text-2xl font-black font-mono text-zinc-400">--</span>
+              </ng-container>
+              <ng-container *ngIf="sensor()!.status !== 'offline'">
+                <ng-container *ngIf="sensorPercentage !== null">
+                  <span class="text-2xl font-black font-mono" [style.color]="getSensorMeta(sensor()!.type).color">
+                    {{ sensorPercentage }}
+                  </span>
+                  <span class="text-[9px] font-bold text-zinc-505 font-mono">%</span>
+                </ng-container>
+                <ng-container *ngIf="sensorPercentage === null">
+                  <span class="text-2xl font-black font-mono" [style.color]="getSensorMeta(sensor()!.type).color">
+                    {{ sensor()!.currentValue | number:'1.1-2' }}
+                  </span>
+                  <span class="text-[9px] font-bold text-zinc-500 font-mono">{{ sensor()!.unit }}</span>
+                </ng-container>
+              </ng-container>
             </div>
             <div class="flex items-center gap-1 justify-end mt-0.5">
               <span class="w-1.5 h-1.5 rounded-full" [ngClass]="{
@@ -1108,10 +1305,23 @@ interface EnergyTelemetry {
         </div>
         <div class="text-right">
           <div class="flex items-baseline gap-0.5 justify-end">
-            <span class="text-2xl font-black font-mono" [style.color]="getSensorMeta(sensor()!.type).color">
-              {{ sensor()!.currentValue | number:'1.1-2' }}
-            </span>
-            <span class="text-[9px] font-bold text-zinc-500 font-mono" *ngIf="sensor()!.unit">{{ sensor()!.unit }}</span>
+            <ng-container *ngIf="sensor()!.status === 'offline'">
+              <span class="text-2xl font-black font-mono text-zinc-400">--</span>
+            </ng-container>
+            <ng-container *ngIf="sensor()!.status !== 'offline'">
+              <ng-container *ngIf="sensorPercentage !== null">
+                <span class="text-2xl font-black font-mono" [style.color]="getSensorMeta(sensor()!.type).color">
+                  {{ sensorPercentage }}
+                </span>
+                <span class="text-[9px] font-bold text-zinc-505 font-mono">%</span>
+              </ng-container>
+              <ng-container *ngIf="sensorPercentage === null">
+                <span class="text-2xl font-black font-mono" [style.color]="getSensorMeta(sensor()!.type).color">
+                  {{ sensor()!.currentValue | number:'1.1-2' }}
+                </span>
+                <span class="text-[9px] font-bold text-zinc-500 font-mono" *ngIf="sensor()!.unit">{{ sensor()!.unit }}</span>
+              </ng-container>
+            </ng-container>
           </div>
           <div class="flex items-center gap-1 justify-end mt-0.5">
             <span class="w-1.5 h-1.5 rounded-full" [ngClass]="{
@@ -1558,6 +1768,7 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private gatewayService = inject(GatewayService);
   private sensorService = inject(SensorService);
+  public mqttService = inject(MqttService);
   public themeService = inject(ThemeService);
   private toast = inject(ToastService);
 
@@ -1578,7 +1789,7 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
 
   tankHeightVal = signal<number>(2000);
   tankAreaVal = signal<number>(785400);
-  sensorOffsetVal = signal<number>(150);
+  sensorOffsetVal = signal<number>(0);
   isEditingConfig = signal<boolean>(false);
 
   private refreshSub?: Subscription;
@@ -1632,7 +1843,7 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
           if (found.type === 'ultrasonic' && !this.isEditingConfig()) {
             this.tankHeightVal.set(found.tankHeight || 2000);
             this.tankAreaVal.set(found.tankArea || 785400);
-            this.sensorOffsetVal.set(found.sensorOffset || 150);
+            this.sensorOffsetVal.set(found.sensorOffset !== undefined ? found.sensorOffset : 0);
           }
         } else if (found) {
           this.toast.error('Sensor does not belong to this gateway');
@@ -1720,8 +1931,10 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
       currentValue: nextVal,
       history: updatedHistory,
       lastUpdated: new Date()
+    }).subscribe({
+      next: () => this.toast.success(`${current.name} is now ${nextVal === 1 ? 'ON' : 'OFF'}`),
+      error: (err) => this.toast.error(err.error?.error || 'Failed to update switch state')
     });
-    this.toast.success(`${current.name} is now ${nextVal === 1 ? 'ON' : 'OFF'}`);
   }
 
   // Rename Switch device directly from diagnostics view
@@ -1733,8 +1946,10 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
       this.toast.error('Name cannot be empty');
       return;
     }
-    this.sensorService.update(current.id, { name: cleanName });
-    this.toast.success('Device renamed successfully');
+    this.sensorService.update(current.id, { name: cleanName }).subscribe({
+      next: () => this.toast.success('Device renamed successfully'),
+      error: (err) => this.toast.error(err.error?.error || 'Failed to rename device')
+    });
   }
 
   // Set all IO Controller Card channels ON or OFF
@@ -1751,8 +1966,10 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
       currentValue: onCount,
       history: updatedHistory,
       lastUpdated: new Date()
+    }).subscribe({
+      next: () => this.toast.success(`All IO channels switched ${state === 1 ? 'ON' : 'OFF'}`),
+      error: (err) => this.toast.error(err.error?.error || 'Failed to switch all channels')
     });
-    this.toast.success(`All IO channels switched ${state === 1 ? 'ON' : 'OFF'}`);
   }
 
   // Toggle state of a single IO pin
@@ -1773,8 +1990,10 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
       currentValue: onCount,
       history: updatedHistory,
       lastUpdated: new Date()
+    }).subscribe({
+      next: () => this.toast.success(`${pin.name} is now ${nextVal === 1 ? 'ON' : 'OFF'}`),
+      error: (err) => this.toast.error(err.error?.error || 'Failed to toggle channel')
     });
-    this.toast.success(`${pin.name} is now ${nextVal === 1 ? 'ON' : 'OFF'}`);
   }
 
   // Helper to start inline editing of a pin name
@@ -1820,8 +2039,10 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
 
     updatedPins[pinIndex] = { ...updatedPins[pinIndex], name: cleanName };
 
-    this.sensorService.update(current.id, { pins: updatedPins });
-    this.toast.success(`Renamed Channel from "${oldName}" to "${cleanName}"`);
+    this.sensorService.update(current.id, { pins: updatedPins }).subscribe({
+      next: () => this.toast.success(`Renamed Channel from "${oldName}" to "${cleanName}"`),
+      error: (err) => this.toast.error(err.error?.error || 'Failed to rename channel')
+    });
   }
 
   // Open the channel history modal
@@ -1944,6 +2165,40 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
 
   // Helper method to resolve details structure of 3-Phase Energy Telemetry
   getEnergyTelemetry(sensor: Sensor): EnergyTelemetry {
+    const ed = sensor.energyData;
+    if (ed) {
+      return {
+        gateway_id: this.gateway()?.id || '',
+        gateway_name: this.gateway()?.name || '',
+        gateway_status: this.gateway()?.status || '',
+        sensor_id: sensor.id,
+        sensor_name: sensor.name,
+        average_voltage: ed.VAVRG,
+        total_power: ed.KWTOTAL,
+        unit_1_energy: ed.KWH,
+        unit_2_energy: 0,
+        total_energy: ed.KWH,
+        reactive_power: 0,
+        phase_r_voltage: ed.VR,
+        phase_y_voltage: ed.VY,
+        phase_b_voltage: ed.VB,
+        phase_r_current: ed.IR,
+        phase_y_current: ed.IY,
+        phase_b_current: ed.IB,
+        average_power_factor: +((ed.PFR + ed.PFY + ed.PFB) / 3).toFixed(2),
+        phase_r_power_factor: ed.PFR,
+        phase_y_power_factor: ed.PFY,
+        phase_b_power_factor: ed.PFB,
+        phase_r_power: ed.KWR,
+        phase_y_power: ed.KWY,
+        phase_b_power: ed.KWB,
+        total_active_power: ed.KWTOTAL,
+        reactive_load: 0,
+        last_updated: sensor.lastUpdated ? new Date(sensor.lastUpdated).toLocaleTimeString() : new Date().toLocaleTimeString(),
+        timestamp: sensor.lastUpdated ? new Date(sensor.lastUpdated).toISOString() : new Date().toISOString()
+      };
+    }
+
     return {
       gateway_id: this.gateway()?.id || '',
       gateway_name: this.gateway()?.name || '',
@@ -1980,38 +2235,78 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
     const s = this.sensor();
     if (!s || s.type !== 'ultrasonic') return null;
 
-    const height = s.tankHeight || 2000;
-    const area = s.tankArea || 785400;
-    const offset = s.sensorOffset || 150;
+    const rawHeight = Number(s.tankHeight || 200);
+    const rawArea = Number(s.tankArea || 7854);
+    const rawOffset = Number(s.sensorOffset !== undefined ? s.sensorOffset : 0);
 
-    const rawVal = s.currentValue || 0;
-    // Normalize to mm: if raw unit is cm, multiply by 10, otherwise keep raw
-    const rawMm = s.unit === 'cm' ? rawVal * 10 : rawVal;
+    const heightCm = rawHeight;
+    const offsetCm = rawOffset;
+    const areaSqCm = rawArea;
 
-    const overflowDistanceMm = Math.max(0, rawMm);
-    const overflowDistanceCm = +(overflowDistanceMm / 10).toFixed(2);
+    if (s.currentValue === null || s.currentValue === undefined || s.status === 'offline') {
+      return {
+        heightCm,
+        heightMm: heightCm,
+        height: heightCm,
+        areaSqCm,
+        area: areaSqCm,
+        offsetCm,
+        offsetMm: offsetCm,
+        offset: offsetCm,
+        rawVal: 0,
+        rawMm: 0,
+        overflowDistanceCm: 0,
+        overflowDistanceMm: 0,
+        actualDistFromTopCm: heightCm,
+        liquidHeightCm: 0,
+        liquidHeightMm: 0,
+        volumeLiters: 0,
+        maxVolumeLiters: +(areaSqCm * heightCm).toFixed(1),
+        percentage: 0
+      };
+    }
 
-    const liquidHeightMm = Math.max(0, Math.min(height, height - rawMm));
-    const liquidHeightCm = +(liquidHeightMm / 10).toFixed(2);
+    const percentage = s.percentage ?? this.mqttService.calculatePercentage(s) ?? 0;
 
-    const volumeLiters = +((area * liquidHeightMm) / 1000000).toFixed(1);
-    const maxVolumeLiters = +((area * Math.max(1, height - offset)) / 1000000).toFixed(1);
+    const rawVal = Number(s.currentValue || 0);
+    const measuredDistCm = rawVal;
 
-    const percentage = +(Math.min(100, Math.max(0, (liquidHeightMm / height) * 100))).toFixed(1);
+    const overflowDistanceCm = measuredDistCm;
+    const overflowDistanceMm = Math.round(measuredDistCm * 10);
+
+    const actualDistFromTopCm = Math.max(0, measuredDistCm - offsetCm);
+    const liquidHeightCm = +(Math.max(0, heightCm - actualDistFromTopCm)).toFixed(1);
+
+    const volumeLiters = +(areaSqCm * liquidHeightCm).toFixed(1);
+    const maxVolumeLiters = +(areaSqCm * heightCm).toFixed(1);
 
     return {
-      height,
-      area,
-      offset,
-      rawMm,
-      overflowDistanceMm,
+      heightCm,
+      heightMm: heightCm,
+      height: heightCm,
+      areaSqCm,
+      area: areaSqCm,
+      offsetCm,
+      offsetMm: offsetCm,
+      offset: offsetCm,
+      rawVal,
+      rawMm: overflowDistanceMm,
       overflowDistanceCm,
-      liquidHeightMm,
+      overflowDistanceMm,
+      actualDistFromTopCm,
       liquidHeightCm,
+      liquidHeightMm: Math.round(liquidHeightCm * 10),
       volumeLiters,
       maxVolumeLiters,
       percentage
     };
+  }
+
+  get sensorPercentage(): number | null {
+    const s = this.sensor();
+    if (!s) return null;
+    if (s.type !== 'ultrasonic') return null;
+    return s.percentage ?? this.mqttService.calculatePercentage(s) ?? 0;
   }
 
   getTankSetpoints() {
@@ -2037,6 +2332,16 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
     };
   }
 
+  toggleEditConfig(): void {
+    const next = !this.isEditingConfig();
+    if (next && this.tankParams) {
+      this.tankHeightVal.set(this.tankParams.heightCm);
+      this.tankAreaVal.set(this.tankParams.areaSqCm);
+      this.sensorOffsetVal.set(this.tankParams.offsetCm);
+    }
+    this.isEditingConfig.set(next);
+  }
+
   saveTankConfig(): void {
     const s = this.sensor();
     if (!s) return;
@@ -2044,9 +2349,15 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
       tankHeight: this.tankHeightVal(),
       tankArea: this.tankAreaVal(),
       sensorOffset: this.sensorOffsetVal()
+    }).subscribe({
+      next: () => {
+        this.toast.success('Tank calibration parameters updated successfully');
+        this.isEditingConfig.set(false);
+      },
+      error: (err) => {
+        this.toast.error(err.error?.error || 'Failed to update tank calibration');
+      }
     });
-    this.isEditingConfig.set(false);
-    this.toast.success('Tank calibration parameters updated successfully');
   }
 
   filteredHistory(history: SensorReading[]): SensorReading[] {
@@ -2072,12 +2383,13 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
 
     const filtered = this.filteredHistory(s.history);
     return filtered.map(row => {
-      const rawVal = row.value || 0;
-      const rawMm = s.unit === 'cm' ? rawVal * 10 : rawVal;
-      const liquidHeightMm = Math.max(0, Math.min(height, height - rawMm));
-      const liquidHeightCm = +(liquidHeightMm / 10).toFixed(2);
-      const volumeLiters = +((area * liquidHeightMm) / 1000000).toFixed(1);
-      const percentage = +(Math.min(100, Math.max(0, (liquidHeightMm / height) * 100))).toFixed(1);
+      const rawVal = Number(row.value || 0);
+      const measuredDist = rawVal;
+      const offset = s.sensorOffset || 0;
+      const actualDistFromTop = Math.max(0, measuredDist - offset);
+      const liquidHeightCm = +(Math.max(0, height - actualDistFromTop)).toFixed(1);
+      const volumeLiters = +(area * liquidHeightCm).toFixed(1);
+      const percentage = height > 0 ? +(Math.min(100, Math.max(0, (liquidHeightCm / height) * 100))).toFixed(1) : 0;
 
       return {
         timestamp: row.timestamp,
@@ -2374,7 +2686,14 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
         center: ['50%', '42%'],
         avoidLabelOverlap: false,
         itemStyle: { borderRadius: 6 },
-        label: { show: false },
+        label: {
+          show: true,
+          position: 'outside',
+          formatter: '{b}\n{c} kW',
+          fontSize: 10,
+          color: labelColor,
+          fontWeight: 'bold'
+        },
         emphasis: {
           label: { show: true, fontSize: 12, fontWeight: 'bold', color: labelColor }
         },
@@ -2529,11 +2848,15 @@ export class SensorDetailComponent implements OnInit, OnDestroy {
   getFlowTelemetry(sensor: Sensor): any {
     if (!sensor) return null;
     const seed = new Date(sensor.lastUpdated).getTime();
-    const flowRate = sensor.currentValue;
 
-    const baseTotal = sensor.id === 's-026' ? 84632.1 : 12450.8;
-    const minutesElapsed = Math.floor((Date.now() - new Date(sensor.lastUpdated).getTime()) / 60000);
-    const accumulated = +(baseTotal + minutesElapsed * flowRate).toFixed(1);
+    // Check if real MQTT parsed flowData exists
+    const fd = sensor.flowData;
+    const flowRate = fd !== undefined ? fd.flowRate : sensor.currentValue;
+    const accumulated = fd !== undefined ? fd.totalFlow : (() => {
+      const baseTotal = sensor.id === 's-026' ? 84632.1 : 12450.8;
+      const minutesElapsed = Math.floor((Date.now() - new Date(sensor.lastUpdated).getTime()) / 60000);
+      return +(baseTotal + minutesElapsed * flowRate).toFixed(1);
+    })();
 
     const velocity = +(flowRate / 18.8).toFixed(2);
     const pressure = +(3.2 + (seed % 10) * 0.05).toFixed(2);

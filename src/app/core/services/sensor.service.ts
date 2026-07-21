@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { Sensor, SensorReading } from '../models/sensor.model';
+import { Sensor, SensorReading, PinConfig } from '../models/sensor.model';
 import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -38,7 +38,7 @@ export class SensorService {
     currentValue: number,
     status: 'online' | 'offline' | 'warning' = 'online',
     lastUpdated = new Date(),
-    extra?: { percentage?: number; calculatedVolume?: number; formattedDisplayValue?: string }
+    extra?: { percentage?: number; calculatedVolume?: number; formattedDisplayValue?: string; wifiStrength?: number; pins?: PinConfig[]; energyData?: any; flowData?: any }
   ): void {
     const list = [...this.sensors$.value];
     const idx = list.findIndex(s => String(s.id) === String(id));
@@ -58,6 +58,7 @@ export class SensorService {
         currentValue,
         status: calculatedStatus,
         lastUpdated,
+        wifiStrength: extra?.wifiStrength !== undefined ? extra.wifiStrength : existing.wifiStrength,
         ...(extra || {})
       } as Sensor;
 
@@ -167,6 +168,8 @@ export class SensorService {
       percentage: existing?.percentage,
       calculatedVolume: existing?.calculatedVolume,
       formattedDisplayValue: existing?.formattedDisplayValue,
+      energyData: existing?.energyData || s.energyData || undefined,
+      flowData: existing?.flowData || s.flowData || undefined,
     };
   }
 }

@@ -221,6 +221,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return `${Math.floor(s / 3600)}h ago`;
   }
 
+  trackByGw(index: number, item: Gateway): string {
+    return item.id;
+  }
+
   private formatActivityTime(timeStr: string): string {
     const d = new Date(timeStr);
     const diffMs = Date.now() - d.getTime();

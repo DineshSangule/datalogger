@@ -132,16 +132,17 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let gw of gateways()" (click)="router.navigate(['/gateways', gw.id])" class="z-table-row-hover">
+          <tr *ngFor="let gw of gateways(); trackBy: trackByGw" (click)="router.navigate(['/gateways', gw.id])" class="z-table-row-hover">
             <td class="font-bold text-zinc-900 dark:text-white">{{ gw.name }}</td>
             <td class="text-zinc-500 dark:text-zinc-400">{{ gw.area }}</td>
             <td>
               <span class="status-badge" [class]="'status-' + gw.status">
-                <span class="w-1.5 h-1.5 rounded-full" [class.pulse]="gw.status === 'online'" [ngClass]="{
+                <span class="w-1.5 h-1.5 rounded-full" [class.pulse]="gw.status === 'online'" [class.animate-ping]="gw.status === 'loading' || gw.status === 'connecting'" [ngClass]="{
                     'bg-leaf-500': gw.status === 'online',
+                    'bg-amber-500': gw.status === 'loading' || gw.status === 'connecting',
                     'bg-rose-500': gw.status === 'offline'
                   }"></span>
-                {{ gw.status | titlecase }}
+                {{ gw.status === 'loading' || gw.status === 'connecting' ? 'Loading...' : (gw.status | titlecase) }}
               </span>
             </td>
             <td>
